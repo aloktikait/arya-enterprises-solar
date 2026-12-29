@@ -1218,9 +1218,9 @@
       </section>
 
       <div class="alert-banner" style="background:#effaf2;border-color:#b6e3c2;color:#0e5724;">
-        ✓ ${state.lang === 'hi'
+        <div>✓ ${state.lang === 'hi'
           ? `यह टेबल आपके Excel के <strong>हूबहू सभी ${m.totalCustomers} रो और सभी ${allCols.length} कॉलम</strong> में खुली है। <strong>किसी भी सेल (मोबाइल, ईमेल, पता, बैंक, T1/T2, UTR, सीरियल नंबर, सब्सिडी आदि)</strong> पर सीधे क्लिक करके एडिट करें — टाइप करते ही <strong>ऑटो-सेव</strong> होता है और डैशबोर्ड/कोटेशन/एडवांस पेमेंट अपने आप अपडेट हो जाते हैं।`
-          : `Showing your exact Excel file structure: <strong>all ${m.totalCustomers} rows × all ${allCols.length} columns</strong>. Click <strong>any cell</strong> (Mobile, Email, Address, Bank, 1st/2nd Tranche, UTR, Serial No., Subsidy, etc.) to edit inline — changes <strong>auto-save</strong> and sync live across Dashboard, Quotation, Advance Payment &amp; CSV Export!`}
+          : `Showing your exact Excel file structure: <strong>all ${m.totalCustomers} rows × all ${allCols.length} columns</strong>. Click <strong>any cell</strong> (Mobile, Email, Address, Bank, 1st/2nd Tranche, UTR, Serial No., Subsidy, etc.) to edit inline — changes <strong>auto-save</strong> and sync live across Dashboard, Quotation, Advance Payment &amp; CSV Export!`}</div>
       </div>
 
       <div class="section-toolbar" style="flex-direction:column;align-items:stretch;gap:9px;">
