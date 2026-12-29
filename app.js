@@ -269,15 +269,20 @@
   function openModal(title, bodyHtml, footerHtml, wideClass = '') {
     const ov = document.getElementById('modalOverlay');
     const box = document.getElementById('modalBox');
+    const body = document.getElementById('modalBody');
     box.className = 'modal-box' + (wideClass ? ' ' + wideClass : '');
     document.getElementById('modalTitle').textContent = title;
-    document.getElementById('modalBody').innerHTML = bodyHtml;
+    body.innerHTML = bodyHtml;
+    body.scrollTop = 0;
     document.getElementById('modalFooter').innerHTML = footerHtml || '';
     ov.classList.add('open');
+    document.body.classList.add('modal-print-open');
+    requestAnimationFrame(() => { body.scrollTop = 0; });
   }
 
   function closeModal() {
     document.getElementById('modalOverlay').classList.remove('open');
+    document.body.classList.remove('modal-print-open');
   }
 
   // ==================== SIDEBAR TOGGLE (THREE LINES ☰) ====================

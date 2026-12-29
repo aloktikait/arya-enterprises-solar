@@ -2277,7 +2277,7 @@ table.q4-table.q4-editor-table td {
 }
 
 .lh-body {
-  padding: 6px 14px 10px;
+  padding: 5px 12px 7px;
 }
 
 .lh-title-strip {
@@ -2290,13 +2290,13 @@ table.q4-table.q4-editor-table td {
   border: 1px solid #b9dfc2;
   border-left: 4px solid #0b6e24;
   border-radius: 4px;
-  padding: 5px 10px;
-  margin-bottom: 8px;
-  font-size: 10.6px;
+  padding: 4px 9px;
+  margin-bottom: 6px;
+  font-size: 10.2px;
 }
 
 .lh-title-strip .lh-doc-type {
-  font-size: 12px;
+  font-size: 11.4px;
   font-weight: 900;
   color: #0b5d1e;
   letter-spacing: 0.02em;
@@ -2310,40 +2310,41 @@ table.q4-table.q4-editor-table td {
 .lh-info-grid {
   display: grid;
   grid-template-columns: 1.25fr 1fr;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: 7px;
+  margin-bottom: 6px;
 }
 
 .lh-info-box {
   border: 1px solid #d1dfd5;
   border-radius: 5px;
-  padding: 7px 10px;
+  padding: 5px 8px;
   background: #fcfefd;
-  font-size: 10.6px;
+  font-size: 10px;
+  line-height: 1.32;
 }
 
 .lh-info-box .lh-box-head {
-  font-size: 10px;
+  font-size: 9.2px;
   font-weight: 900;
   color: #0b5d1e;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  margin-bottom: 3px;
+  margin-bottom: 2px;
 }
 
 .lh-info-box .lh-buyer-name {
-  font-size: 12.2px;
+  font-size: 11.4px;
   font-weight: 900;
   color: #0f172a;
-  margin-bottom: 2px;
+  margin-bottom: 1px;
 }
 
 .lh-tech-row {
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  font-size: 10.4px;
-  padding: 1px 0;
+  font-size: 9.8px;
+  padding: 0.5px 0;
 }
 
 .lh-tech-row span:first-child {
@@ -2356,12 +2357,12 @@ table.q4-table.q4-editor-table td {
 }
 
 .lh-words-bar {
-  margin-top: 7px;
+  margin-top: 5px;
   border: 1px solid #cfdcd3;
   border-radius: 4px;
-  padding: 5px 10px;
+  padding: 4px 9px;
   background: #f9fcfa;
-  font-size: 10.5px;
+  font-size: 9.8px;
 }
 
 .lh-words-bar strong {
@@ -2376,34 +2377,34 @@ table.q4-table.q4-editor-table td {
 
 .lh-bottom-grid {
   display: grid;
-  grid-template-columns: 1.28fr 1fr;
-  gap: 10px;
-  margin-top: 8px;
+  grid-template-columns: 1.26fr 1fr;
+  gap: 8px;
+  margin-top: 6px;
   align-items: stretch;
 }
 
 .lh-bank-box {
   border: 1px solid #d1dfd5;
-  border-radius: 6px;
-  padding: 8px 10px;
+  border-radius: 5px;
+  padding: 6px 8px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   background: #ffffff;
 }
 
 .lh-bank-lines {
-  font-size: 10.6px;
-  line-height: 1.5;
+  font-size: 9.4px;
+  line-height: 1.38;
   color: #1f2937;
 }
 
 .lh-bank-lines .lh-bank-head {
-  font-size: 10.5px;
+  font-size: 9.2px;
   font-weight: 900;
   color: #0b2e6e;
-  margin-bottom: 3px;
+  margin-bottom: 2px;
   text-transform: uppercase;
 }
 
@@ -2414,21 +2415,21 @@ table.q4-table.q4-editor-table td {
 
 .lh-pnb-qr-card {
   border: 1px solid #d8e2dc;
-  border-radius: 6px;
-  padding: 5px 6px 4px;
+  border-radius: 5px;
+  padding: 3px 4px 2px;
   background: #ffffff;
   text-align: center;
   flex-shrink: 0;
-  width: 102px;
+  width: 84px;
 }
 
 .lh-pnb-qr-badge {
   display: inline-block;
   background: #a20c3b;
   color: #facc15;
-  font-size: 8.5px;
+  font-size: 7.5px;
   font-weight: 900;
-  padding: 1px 6px;
+  padding: 1px 5px;
   border-radius: 3px;
   letter-spacing: 0.04em;
   margin-bottom: 2px;
@@ -2436,42 +2437,42 @@ table.q4-table.q4-editor-table td {
 
 .lh-pnb-qr-card .qr-svg-wrap svg,
 .lh-pnb-qr-card .qr-svg-wrap img {
-  width: 86px !important;
-  height: 86px !important;
+  width: 72px !important;
+  height: 72px !important;
   display: block;
   margin: 0 auto;
 }
 
 .lh-pnb-qr-upi {
-  font-size: 7.4px;
+  font-size: 6.6px;
   font-weight: 800;
   color: #1f2937;
-  margin-top: 2px;
+  margin-top: 1px;
   word-break: break-all;
 }
 
 .lh-gst-box {
   border: 1px solid #d1dfd5;
-  border-radius: 6px;
-  padding: 7px 10px;
+  border-radius: 5px;
+  padding: 5px 8px;
   background: #fbfefb;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  font-size: 10.4px;
+  font-size: 9.3px;
 }
 
 .lh-slab-block {
   border-bottom: 1px dashed #d5e2d9;
-  padding-bottom: 4px;
-  margin-bottom: 4px;
+  padding-bottom: 2px;
+  margin-bottom: 2px;
 }
 
 .lh-sum-row {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
-  padding: 1px 0;
+  gap: 6px;
+  padding: 0.5px 0;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2484,8 +2485,8 @@ table.q4-table.q4-editor-table td {
   font-weight: 800;
   color: #0b5d1e;
   border-top: 1px solid #e4ece6;
-  margin-top: 2px;
-  padding-top: 2px;
+  margin-top: 1px;
+  padding-top: 1px;
 }
 
 .lh-grand-strip {
@@ -2494,10 +2495,10 @@ table.q4-table.q4-editor-table td {
   align-items: center;
   background: #e7f6eb;
   border: 1.5px solid #0b6e24;
-  border-radius: 5px;
-  padding: 6px 10px;
-  margin-top: 5px;
-  font-size: 13px;
+  border-radius: 4px;
+  padding: 4px 8px;
+  margin-top: 3px;
+  font-size: 11.8px;
   font-weight: 900;
   color: #063d13;
   font-variant-numeric: tabular-nums;
@@ -2506,70 +2507,70 @@ table.q4-table.q4-editor-table td {
 .lh-subsidy-strip {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
-  margin-top: 4px;
-  padding: 4px 8px;
+  gap: 6px;
+  margin-top: 3px;
+  padding: 3px 6px;
   background: #f0f6ff;
   border: 1px solid #bfd7ff;
   border-radius: 4px;
-  font-size: 9.8px;
+  font-size: 9px;
   font-weight: 800;
   color: #1449b8;
 }
 
 .lh-tc-sign-row {
   display: grid;
-  grid-template-columns: 1.6fr 0.85fr;
-  gap: 12px;
-  margin-top: 10px;
+  grid-template-columns: 1.68fr 0.78fr;
+  gap: 10px;
+  margin-top: 6px;
   align-items: end;
 }
 
 .lh-tc-box {
-  font-size: 9.4px;
-  line-height: 1.38;
+  font-size: 8.5px;
+  line-height: 1.28;
   color: #1f2937;
-  padding-right: 6px;
+  padding-right: 4px;
 }
 
 .lh-tc-box h4 {
-  margin: 0 0 2px;
-  font-size: 10.6px;
+  margin: 0 0 1px;
+  font-size: 9.8px;
   color: #0b5d1e;
   font-weight: 900;
 }
 
 .lh-tc-box .lh-eoe {
   font-weight: 900;
-  font-size: 9.4px;
+  font-size: 8.5px;
   color: #111827;
-  margin-bottom: 2px;
+  margin-bottom: 1px;
 }
 
 .lh-tc-box ol {
   margin: 0;
-  padding-left: 14px;
+  padding-left: 13px;
 }
 
 .lh-tc-box li {
-  margin-bottom: 1.5px;
+  margin-bottom: 1px;
 }
 
 .lh-tc-note {
-  margin-top: 4px;
+  margin-top: 3px;
   font-weight: 800;
   color: #0b5d1e;
-  font-size: 9.6px;
+  font-size: 8.8px;
 }
 
 .lh-sign-area {
   text-align: center;
-  padding-bottom: 2px;
+  padding-bottom: 1px;
 }
 
 .lh-sign-img {
-  max-width: 148px;
-  max-height: 92px;
+  max-width: 126px;
+  max-height: 76px;
   display: block;
   margin: 0 auto;
   object-fit: contain;
@@ -2578,14 +2579,63 @@ table.q4-table.q4-editor-table td {
 @media print {
   @page {
     size: A4 portrait;
-    margin: 6mm;
+    margin: 4mm;
   }
   .lh-page {
     max-width: 100% !important;
     width: 100% !important;
+    max-height: 287mm !important;
     box-shadow: none !important;
-    border: 3px solid #0b6e24 !important;
-    page-break-inside: avoid;
+    border: 2.5px solid #0b6e24 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+  .lh-header-img {
+    max-height: 44mm !important;
+    object-fit: contain !important;
+    background: #ffffff !important;
+  }
+  .lh-footer-img {
+    max-height: 29mm !important;
+    object-fit: contain !important;
+    background: #ffffff !important;
+    margin-top: auto !important;
+  }
+  .lh-body {
+    padding: 3mm 4mm 2mm !important;
+  }
+  .lh-page table.q4-table tbody td {
+    padding: 5px 6px !important;
+  }
+  .lh-page table.q4-table thead th {
+    padding: 5px 6px !important;
+    font-size: 9.8px !important;
+  }
+  .lh-page table.q4-table .q4-title {
+    font-size: 10.6px !important;
+  }
+  .lh-page table.q4-table .q4-spec {
+    font-size: 9.4px !important;
+    margin-top: 1px !important;
+  }
+  .lh-page table.q4-table .q4-dcr {
+    font-size: 9px !important;
+    margin-top: 2px !important;
+  }
+  .lh-sign-img {
+    max-height: 66px !important;
+  }
+  .lh-tc-box {
+    font-size: 8.1px !important;
+    line-height: 1.24 !important;
+  }
+  .lh-bank-lines {
+    font-size: 8.9px !important;
+    line-height: 1.32 !important;
   }
   .lh-title-strip,
   .lh-grand-strip,
@@ -2729,10 +2779,23 @@ table.q4-table.q4-editor-table td {
   .app-footer {
     display: none !important;
   }
-  body, .app-shell, .app-body, .main-content {
+  html, body {
     background: #ffffff !important;
     padding: 0 !important;
     margin: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  .app-shell, .app-body, .main-content {
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    min-height: 0 !important;
+  }
+  /* CRITICAL: When printing Quotation / Invoice / Receipt modal, print ONLY the letterhead pad! */
+  body.modal-print-open .app-shell,
+  body:has(#modalOverlay.open) .app-shell {
+    display: none !important;
   }
   .a4-paper {
     border: none !important;
@@ -2745,15 +2808,39 @@ table.q4-table.q4-editor-table td {
   .a4-paper:last-child {
     page-break-after: auto;
   }
-  .modal-overlay {
+  .modal-overlay.open {
+    display: block !important;
     position: static !important;
+    inset: auto !important;
     background: #ffffff !important;
+    backdrop-filter: none !important;
     padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    width: 100% !important;
   }
-  .modal-box {
+  .modal-box,
+  .modal-box.wide,
+  .modal-box.narrow {
+    display: block !important;
     box-shadow: none !important;
     border: none !important;
+    border-radius: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
     max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  .modal-body {
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+  .modal-body > div {
+    padding: 0 !important;
+    margin: 0 !important;
   }
   .modal-header, .modal-footer {
     display: none !important;
