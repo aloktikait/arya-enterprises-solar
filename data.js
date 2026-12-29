@@ -2,14 +2,13 @@
 window.STORAGE_KEY = 'arya_enterprises_solar_v2';
 
 window.DEFAULT_TERMS_AND_CONDITIONS = [
+  'Interest @ 18% p.a. will be charged if payment is not made within the stipulated time. Advance/booking amount is non-refundable once procurement, portal registration, or dispatch has commenced.',
   'Payment Terms: 10% booking advance with order confirmation, 50% upon material dispatch / 1st Bank Disbursal, and balance 40% upon installation / 2nd Bank Disbursal prior to net-metering energization.',
-  'PM Surya Ghar Subsidy Disclaimer: Central Government subsidy is credited directly by MNRE/DBT to the consumer’s bank account. Vendor assists with portal documentation only and is not liable for delays, rejections, or policy changes by Govt./DISCOM. Subsidy delay does not entitle the consumer to withhold Vendor payment.',
-  'Price Validity & Taxes: Quotation prices are valid for 15 days from the date of issue. Any statutory revision in GST, ALMM/DCR norms, or government duties before dispatch shall be borne by the purchaser.',
-  'Site Readiness & Civil Scope: Shadow-free rooftop access, structural roof strength, water/electricity during installation, and any extra civil/raised structure or cable length beyond standard kit are chargeable extra at actuals.',
-  'Retention of Title: Ownership of all supplied solar panels, inverter, battery, and balance of system remains strictly with ARYA ENTERPRISES until 100% of the invoice/contract value is realized.',
-  'Force Majeure & DISCOM Timeline: Delivery and net-metering timelines are subject to material availability, weather conditions, and DISCOM/electric department approvals. Vendor shall not be liable for consequential losses or electricity bills due to third-party delays.',
-  'Warranty & Exclusions: Solar modules carry OEM 25-year linear performance warranty and inverter/battery carry respective OEM warranty. Damage caused by lightning/voltage surge without proper maintenance, physical impact, theft, water ingress, fire, or unauthorized tampering is strictly excluded.',
-  'Cancellation & Jurisdiction: Advance/booking amount is non-refundable once procurement, portal registration, or dispatch has commenced. All disputes are subject exclusively to competent courts in Prayagraj, Uttar Pradesh.'
+  'All Warranty / Guaranty of Solar Panels, Inverter, and Battery shall be provided strictly by the respective Manufacturer Company (25-Year Solar Panel linear performance warranty; OEM warranty excludes surge, lightning, physical damage, theft, water ingress, or unauthorized tampering).',
+  'PM Surya Ghar Subsidy Disclaimer: Central Govt. subsidy is credited directly by MNRE/DBT to the consumer’s bank account. Vendor assists with portal filing only and is not liable for Govt./DISCOM delays or policy changes; subsidy delay does not entitle withholding Vendor payment.',
+  'Retention of Title: Ownership of all supplied material remains strictly with ARYA ENTERPRISES until 100% of the invoice/contract value is realized.',
+  'Site Readiness & Taxes: Quotation valid for 15 days. Statutory GST/duty changes, raised civil structures, or extra cable length beyond standard kit are chargeable extra at actuals.',
+  'All disputes are subject exclusively to Prayagraj (Uttar Pradesh) Jurisdiction only. E. & O.E.'
 ];
 
 window.DEFAULT_BUSINESS = {
@@ -18,12 +17,15 @@ window.DEFAULT_BUSINESS = {
   phone: '9415819903',
   email: 'aloktikait@gmail.com',
   gstin: '09BBYPP1019C1ZI',
-  address: '152, PANASA, KARCHANA, KHAIN PRAYAGRAJ, UP',
-  bankName: 'State Bank of India',
-  accountNo: '42XXXXXXXXX',
-  ifsc: 'SBIN000XXXX',
+  address: '152, PANASA, KARCHANA, KHAIN PRAYAGRAJ',
+  bankName: 'PUNJAB NATIONAL BANK',
+  accountHolder: 'ARYA ENTERPRISES',
+  accountNo: '1006002100110020',
+  ifsc: 'PUNB0100600',
   branch: 'Karchana, Prayagraj',
-  upiId: '',
+  upiId: '9415819903m@pnb',
+  defaultDiscom: 'PuVVNL (Purvanchal Vidyut Vitran Nigam)',
+  defaultPhase: 'Single Phase (230V)',
   customSealDataUrl: '',
   customQrDataUrl: '',
   termsAndConditions: window.DEFAULT_TERMS_AND_CONDITIONS.join('\n')
@@ -437,5 +439,26 @@ window.buildDefaultQuoteItems = function (kw = 2, sysType = 'HYBRID', panelWatt 
     }
   ];
 };
+
+window.numberToWordsINR = function (amount) {
+  const num = Math.max(0, Math.round(Number(amount) || 0));
+  if (num === 0) return 'Rupees Zero Only';
+  const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+    'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  const two = n => (n < 20 ? ones[n] : tens[Math.floor(n / 10)] + (n % 10 ? ' ' + ones[n % 10] : ''));
+  const three = n => (n >= 100 ? ones[Math.floor(n / 100)] + ' Hundred' + (n % 100 ? ' ' + two(n % 100) : '') : two(n));
+  const crore = Math.floor(num / 10000000);
+  const lakh = Math.floor((num % 10000000) / 100000);
+  const thousand = Math.floor((num % 100000) / 1000);
+  const rest = num % 1000;
+  const parts = [];
+  if (crore) parts.push(three(crore) + ' Crore');
+  if (lakh) parts.push(two(lakh) + ' Lakh');
+  if (thousand) parts.push(two(thousand) + ' Thousand');
+  if (rest) parts.push(three(rest));
+  return 'Rupees ' + parts.join(' ') + ' Only';
+};
+
 
 

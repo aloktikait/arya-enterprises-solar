@@ -39,19 +39,8 @@
 
   function defaultSealSvg(businessName, proprietor) {
     const safeName = window.esc(businessName || 'ARYA ENTERPRISES');
-    const safeProp = window.esc(proprietor || 'Alok Kumar Pandey');
-    return `
-      <svg class="vendor-seal-img" viewBox="0 0 260 95" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Authorized Vendor Seal">
-        <rect x="6" y="6" width="248" height="83" rx="10" fill="#f3fbf5" stroke="#0b5d1e" stroke-width="2.5" stroke-dasharray="6 3"/>
-        <circle cx="48" cy="48" r="28" fill="none" stroke="#0b5d1e" stroke-width="2"/>
-        <circle cx="48" cy="48" r="23" fill="none" stroke="#16943a" stroke-width="1"/>
-        <text x="48" y="45" text-anchor="middle" font-size="9" font-weight="900" fill="#0b5d1e">AE</text>
-        <text x="48" y="56" text-anchor="middle" font-size="6.5" font-weight="700" fill="#0b5d1e">PRAYAGRAJ</text>
-        <text x="162" y="30" text-anchor="middle" font-size="11.5" font-weight="900" fill="#0b5d1e">${safeName}</text>
-        <text x="162" y="46" text-anchor="middle" font-size="9" font-weight="700" fill="#0b2e6e">PM Surya Ghar Registered Vendor</text>
-        <line x1="94" y1="62" x2="230" y2="62" stroke="#0b5d1e" stroke-width="1"/>
-        <text x="162" y="75" text-anchor="middle" font-size="9.5" font-weight="800" fill="#1f2937">Authorised Sign: ${safeProp}</text>
-      </svg>`;
+    const safeProp = window.esc(proprietor || 'Alok K. Pandey');
+    return `<img class="vendor-seal-img" src="assets/vendor_sign_stamp.png" alt="For ${safeName} — ${safeProp} Proprietor" style="max-height:92px;display:block;margin:0 auto;"/>`;
   }
 
   // Crisp inline stroke icons for sidebar
@@ -105,9 +94,17 @@
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && Array.isArray(parsed.customers)) {
-          return Object.assign(window.createSampleState(), parsed, {
-            business: Object.assign({}, window.DEFAULT_BUSINESS, parsed.business || {})
-          });
+          const mergedBiz = Object.assign({}, window.DEFAULT_BUSINESS, parsed.business || {});
+          // Auto-migrate old placeholder bank details to official PNB letterhead details
+          if (!mergedBiz.accountNo || /X{3,}/i.test(mergedBiz.accountNo)) {
+            mergedBiz.bankName = window.DEFAULT_BUSINESS.bankName;
+            mergedBiz.accountHolder = window.DEFAULT_BUSINESS.accountHolder;
+            mergedBiz.accountNo = window.DEFAULT_BUSINESS.accountNo;
+            mergedBiz.ifsc = window.DEFAULT_BUSINESS.ifsc;
+          }
+          if (!mergedBiz.upiId) mergedBiz.upiId = window.DEFAULT_BUSINESS.upiId;
+          if (!mergedBiz.accountHolder) mergedBiz.accountHolder = window.DEFAULT_BUSINESS.accountHolder;
+          return Object.assign(window.createSampleState(), parsed, { business: mergedBiz });
         }
       }
     } catch (e) { /* fallback to sample */ }
@@ -2461,112 +2458,284 @@
     );
   }
 
+  // ==================== OFFICIAL ARYA ENTERPRISES LETTERHEAD RENDERER ====================
+  function renderFourRowLetterheadRows(items) {
+    return items.map((it, idx) => {
+      const c = window.calcQuoteItemReverseGst(it);
+      const dcrText = (it.dcrCode || '').trim();
+      return `<tr>
+        <td class="ctr"><strong>${idx + 1}</strong></td>
+        <td>
+          <div class="q4-title">${window.esc(it.title)}</div>
+          ${it.spec ? `<div class="q4-spec">${window.esc(it.spec)}</div>` : ''}
+          ${dcrText ? `<div class="q4-dcr">${window.esc(it.dcrPrefix || '')}${window.esc(dcrText)}</div>` : ''}
+        </td>
+        <td>${window.esc(it.make || '—')}</td>
+        <td class="ctr" style="font-family:ui-monospace,monospace;font-weight:700;">${window.esc(it.hsn || '—')}</td>
+        <td class="ctr"><strong>${c.qty} ${window.esc(it.unit || 'PCS')}</strong></td>
+        <td class="num">${c.rateExGst.toLocaleString('en-IN')}</td>
+        <td class="ctr">${c.gstPct}%</td>
+        <td class="num q4-total-val">${c.total.toLocaleString('en-IN')}</td>
+      </tr>`;
+    }).join('');
+  }
+
+  function buildSlabGstSummaryHtml(items, discount, showSubsidy, kw) {
+    const slabs = {};
+    let totalTaxable = 0, totalGst = 0, sumTotal = 0;
+    items.forEach(it => {
+      const c = window.calcQuoteItemReverseGst(it);
+      if (c.total <= 0) return;
+      const key = String(c.gstPct);
+      if (!slabs[key]) slabs[key] = { pct: c.gstPct, taxable: 0, gst: 0, total: 0 };
+      slabs[key].taxable += c.taxableTotal;
+      slabs[key].gst += c.gstAmount;
+      slabs[key].total += c.total;
+      totalTaxable += c.taxableTotal;
+      totalGst += c.gstAmount;
+      sumTotal += c.total;
+    });
+    const slabKeys = Object.keys(slabs).sort((a, b) => Number(a) - Number(b));
+    const disc = Math.max(0, Math.round(Number(discount) || 0));
+    const grandTotal = Math.max(0, sumTotal - disc);
+    const sub = showSubsidy ? window.getPMSubsidy(kw) : 0;
+
+    const slabsHtml = slabKeys.map(k => {
+      const s = slabs[k];
+      const half = Math.round(s.gst / 2);
+      return `<div class="lh-slab-block">
+        <div class="lh-sum-row taxable"><span>${s.pct}% GST Taxable Amount:</span><span>${window.formatINR(s.taxable)}</span></div>
+        <div class="lh-sum-row"><span>CGST (Central Tax ${(s.pct / 2).toFixed(s.pct % 2 ? 1 : 0)}%):</span><span>${window.formatINR(half)}</span></div>
+        <div class="lh-sum-row"><span>SGST (UP State Tax ${(s.pct / 2).toFixed(s.pct % 2 ? 1 : 0)}%):</span><span>${window.formatINR(s.gst - half)}</span></div>
+        <div class="lh-sum-row subtotal"><span>Total (${s.pct}% GST Items):</span><span>${window.formatINR(s.total)}</span></div>
+      </div>`;
+    }).join('');
+
+    return `
+      <div class="lh-gst-box">
+        <div>
+          ${slabsHtml}
+          <div class="lh-sum-row"><span>Total Taxable Value:</span><strong>${window.formatINR(totalTaxable)}</strong></div>
+          <div class="lh-sum-row"><span>Total GST (CGST + SGST):</span><strong>${window.formatINR(totalGst)}</strong></div>
+          ${disc > 0 ? `<div class="lh-sum-row" style="color:#b45309;"><span>Discount:</span><strong>− ${window.formatINR(disc)}</strong></div>` : ''}
+        </div>
+        <div>
+          <div class="lh-grand-strip">
+            <span>GRAND TOTAL:</span>
+            <span>${window.formatINR(grandTotal)}</span>
+          </div>
+          ${showSubsidy && sub > 0 ? `<div class="lh-subsidy-strip"><span>PM Surya Ghar Subsidy (DBT): − ${window.formatINR(sub)}</span><span>Net: ${window.formatINR(Math.max(0, grandTotal - sub))}</span></div>` : ''}
+        </div>
+      </div>`;
+  }
+
+  function renderOfficialLetterheadDoc({ docTitle, docNoLabel, docNo, date, customer, kw, systemType, items, discount = 0, qrAmount = 0, showSubsidy = false }) {
+    const b = state.business;
+    const c = customer || { name: 'Customer', phone: '', address: '', consumerNo: '' };
+    const sumTotal = items.reduce((s, it) => s + window.calcQuoteItemReverseGst(it).total, 0);
+    const grandTotal = Math.max(0, sumTotal - Math.max(0, Math.round(Number(discount) || 0)));
+    const rawTerms = (b.termsAndConditions || (window.DEFAULT_TERMS_AND_CONDITIONS || []).join('\n')).trim();
+    const termLines = rawTerms.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const signHtml = b.customSealDataUrl
+      ? `<img class="lh-sign-img" src="${b.customSealDataUrl}" alt="Authorised Signatory"/>`
+      : `<img class="lh-sign-img" src="assets/vendor_sign_stamp.png" alt="For ARYA ENTERPRISES — Alok K. Pandey Proprietor"/>`;
+    const phaseLabel = Number(kw) >= 5 ? 'Three Phase (415V)' : (b.defaultPhase || 'Single Phase (230V)');
+    const discomLabel = b.defaultDiscom || 'PuVVNL (Purvanchal Vidyut Vitran Nigam)';
+    const qrHtml = buildQrHtml(qrAmount > 0 ? qrAmount : grandTotal, `${docNo} ${c.name}`, true);
+
+    return `
+      <div class="lh-page">
+        <img class="lh-header-img" src="assets/letterhead_header.png" alt="ARYA ENTERPRISES Letterhead Header"/>
+        <div class="lh-body">
+          <div class="lh-title-strip">
+            <span class="lh-doc-type">${window.esc(docTitle)}</span>
+            <span class="lh-meta">${window.esc(docNoLabel)}: <strong>${window.esc(docNo)}</strong> &nbsp;·&nbsp; Date: <strong>${window.esc(date)}</strong> &nbsp;·&nbsp; Seller GSTIN: <strong>${window.esc(b.gstin)}</strong></span>
+          </div>
+
+          <div class="lh-info-grid">
+            <div class="lh-info-box">
+              <div class="lh-box-head">${showSubsidy ? 'Quoted To (Customer / Buyer Details):' : 'Billed To (Customer / Buyer Details):'}</div>
+              <div class="lh-buyer-name">${window.esc(String(c.name || '').toUpperCase())}</div>
+              <div style="color:#374151;margin-bottom:3px;">${window.esc(c.address || 'Prayagraj, Uttar Pradesh')}</div>
+              <div><strong>Phone:</strong> ${window.esc(c.phone || '—')} &nbsp;&nbsp; <strong>Electricity A/c ID:</strong> ${window.esc(c.consumerNo || '—')}</div>
+            </div>
+            <div class="lh-info-box">
+              <div class="lh-box-head">Solar Plant Technical Profile:</div>
+              <div class="lh-tech-row"><span>Plant Capacity:</span><strong>${window.esc(kw)} kWp</strong></div>
+              <div class="lh-tech-row"><span>System Type:</span><strong>${window.esc(systemType || 'HYBRID')} Solar System</strong></div>
+              <div class="lh-tech-row"><span>Supply Phase:</span><strong>${window.esc(phaseLabel)}</strong></div>
+              <div class="lh-tech-row"><span>DISCOM:</span><strong>${window.esc(discomLabel)}</strong></div>
+            </div>
+          </div>
+
+          <div class="q4-wrap">
+            <table class="q4-table">
+              <thead>
+                <tr>
+                  <th class="ctr" style="width:28px;">#</th>
+                  <th>Item Description &amp; Technical Specification</th>
+                  <th style="width:110px;">Make / Brand</th>
+                  <th class="ctr" style="width:74px;">HSN/SAC</th>
+                  <th class="ctr" style="width:58px;">Qty</th>
+                  <th class="num" style="width:74px;">Rate (₹)</th>
+                  <th class="ctr" style="width:46px;">GST%</th>
+                  <th class="num" style="width:82px;">Total (₹)</th>
+                </tr>
+              </thead>
+              <tbody>${renderFourRowLetterheadRows(items)}</tbody>
+            </table>
+          </div>
+
+          <div class="lh-words-bar">
+            <strong>TOTAL AMOUNT IN WORDS:</strong> <em>${window.esc(window.numberToWordsINR(grandTotal))}</em>
+          </div>
+
+          <div class="lh-bottom-grid">
+            <div class="lh-bank-box">
+              <div class="lh-bank-lines">
+                <div class="lh-bank-head">BANK DETAILS FOR NEFT / RTGS / UPI PAYMENT:</div>
+                <div><strong>Bank Name:</strong> ${window.esc(b.bankName || 'PUNJAB NATIONAL BANK')}</div>
+                <div><strong>A/c Holder Name:</strong> ${window.esc(b.accountHolder || b.name || 'ARYA ENTERPRISES')}</div>
+                <div><strong>Account No.:</strong> <strong style="letter-spacing:0.03em;">${window.esc(b.accountNo || '1006002100110020')}</strong></div>
+                <div><strong>IFSC Code:</strong> <strong>${window.esc(b.ifsc || 'PUNB0100600')}</strong></div>
+                <div><strong>UPI ID:</strong> <span class="lh-upi">${window.esc(b.upiId || '9415819903m@pnb')}</span></div>
+              </div>
+              <div class="lh-pnb-qr-card">
+                <div class="lh-pnb-qr-badge">pnb UPI</div>
+                <div class="qr-svg-wrap">${qrHtml}</div>
+                <div class="lh-pnb-qr-upi">${window.esc(b.upiId || '9415819903m@pnb')}</div>
+              </div>
+            </div>
+            ${buildSlabGstSummaryHtml(items, discount, showSubsidy, kw)}
+          </div>
+
+          <div class="lh-tc-sign-row">
+            <div class="lh-tc-box">
+              <h4>Terms &amp; Conditions</h4>
+              <div class="lh-eoe">E. &amp; O.E.</div>
+              <ol>${termLines.map(l => `<li>${window.esc(l)}</li>`).join('')}</ol>
+              <div class="lh-tc-note">Note: 5 Years Free Maintenance &amp; 25 Years Solar Panel Linear Performance Warranty.</div>
+            </div>
+            <div class="lh-sign-area">
+              ${signHtml}
+            </div>
+          </div>
+        </div>
+        <img class="lh-footer-img" src="assets/letterhead_footer.png" alt="Solar EPC | Solar Power Solutions | Clean Energy | Green India"/>
+      </div>`;
+  }
+
   // Printable Modals (Quotation, Receipt, Invoice)
   function printDocModal(title, html) {
-    openModal(title, `<div class="a4-paper" style="box-shadow:none;border:none;padding:8px;">${html}</div>`,
+    openModal(title, `<div style="padding:4px 0;">${html}</div>`,
       `<button class="btn btn-outline" onclick="window.__AE.closeModal()">Close</button>
        <button class="btn btn-primary" onclick="window.print()">🖨 ${t('print')}</button>`, 'wide');
   }
 
   function previewDraftQuotation() {
-    const c = state.customers.find(x => x.id === (document.getElementById('qf_customer')?.value || quoteDraftCustomerId)) || { name: 'Customer', phone: '', address: '' };
-    const b = state.business;
-    const items = quoteDraftItems;
-    const sumTotal = items.reduce((s, it) => s + window.calcQuoteItemReverseGst(it).total, 0);
-    const total = Math.max(0, sumTotal - Number(quoteDraftDiscount || 0));
-    const sub = window.getPMSubsidy(quoteDraftKw);
-    const net = Math.max(0, total - sub);
-    printDocModal(`Quotation Preview (${editingQuoteId || 'DRAFT'})`, `
-      <div class="a4-header"><div><strong style="font-size:18px;color:var(--green-800);">${window.esc(b.name)}</strong><br/>${window.esc(b.address)} · ${window.esc(b.phone)} · GSTIN: ${window.esc(b.gstin)}</div><div style="text-align:right;"><strong>QUOTATION: ${editingQuoteId || 'DRAFT'}</strong><br/>Date: ${window.formatDisplayDate(quoteDraftDate)}</div></div>
-      <p><strong>To:</strong> ${window.esc(c.name)} (${window.esc(c.phone || '—')}) · ${window.esc(c.address || '')}</p>
-      ${renderFourRowStaticTable(items, quoteDraftDiscount)}
-      <div style="display:flex;justify-content:space-between;gap:12px;margin-top:8px;padding:7px 11px;border:1px solid #cce3d2;border-radius:6px;background:#f7fcf8;font-size:12px;">
-        <span>Estimated PM Surya Ghar Subsidy (Direct DBT): <strong style="color:var(--green-700);">− ${window.formatINR(sub)}</strong></span>
-        <span>Net Effective Cost After Subsidy: <strong style="color:var(--blue-600);">${window.formatINR(net)}</strong></span>
-      </div>
-      <div class="qr-mini-inline">
-        <div class="qr-thumb">${buildQrHtml(Math.round(total * 0.1), `${c.name} Solar Booking`)}</div>
-        <div style="font-size:11.5px;line-height:1.5;">
-          <strong style="color:var(--green-800);">Scan to Pay Online (Booking / Advance via UPI)</strong><br/>
-          Bank: <strong>${window.esc(b.bankName || '—')}</strong> · A/c: <strong>${window.esc(b.accountNo || '—')}</strong> · IFSC: <strong>${window.esc(b.ifsc || '—')}</strong><br/>
-          ${b.upiId ? `UPI ID: <strong>${window.esc(b.upiId)}</strong>` : 'Add your real UPI ID in Settings for instant scan-to-pay.'}
-        </div>
-      </div>
-      ${buildTermsHtml()}
-      <div class="a4-sign-row" style="margin-top:18px;">
-        <div class="a4-sign-box"><div style="height:46px;"></div><strong>Customer Acceptance</strong><br/>${window.esc(c.name)}</div>
-        <div class="a4-sign-box" style="border-top:none;">${b.customSealDataUrl ? `<img class="vendor-seal-img" src="${b.customSealDataUrl}"/>` : defaultSealSvg(b.name, b.proprietor)}<div style="border-top:1px solid #374151;padding-top:4px;"><strong>For ${window.esc(b.name)}</strong></div></div>
-      </div>`);
+    const c = state.customers.find(x => x.id === (document.getElementById('qf_customer')?.value || quoteDraftCustomerId)) || { name: 'Customer', phone: '', address: '', consumerNo: '' };
+    const sumTotal = quoteDraftItems.reduce((s, it) => s + window.calcQuoteItemReverseGst(it).total, 0);
+    const grand = Math.max(0, sumTotal - Number(quoteDraftDiscount || 0));
+    printDocModal(
+      `Quotation Preview (${editingQuoteId || 'DRAFT'})`,
+      renderOfficialLetterheadDoc({
+        docTitle: 'SOLAR QUOTATION / ESTIMATE',
+        docNoLabel: 'Quote No',
+        docNo: editingQuoteId || 'AE/2026-27/QTN-DRAFT',
+        date: quoteDraftDate,
+        customer: c,
+        kw: quoteDraftKw,
+        systemType: quoteDraftType,
+        items: quoteDraftItems,
+        discount: quoteDraftDiscount,
+        qrAmount: Math.round(grand * 0.1),
+        showSubsidy: true
+      })
+    );
   }
 
   function printQuotation(id) {
     const q = state.quotations.find(x => x.id === id); if (!q) return;
-    const c = state.customers.find(x => x.id === q.customerId) || { name: q.customerId, phone: '', address: '' };
-    const b = state.business;
+    const c = state.customers.find(x => x.id === q.customerId) || { name: q.customerId, phone: '', address: '', consumerNo: '' };
     const items = ensureFourRowItems(q);
-    const sub = window.getPMSubsidy(q.capacityKw);
-    const net = Math.max(0, q.total - sub);
-    printDocModal(`Quotation ${q.id}`, `
-      <div class="a4-header"><div><strong style="font-size:18px;color:var(--green-800);">${window.esc(b.name)}</strong><br/>${window.esc(b.address)} · ${window.esc(b.phone)} · GSTIN: ${window.esc(b.gstin)}</div><div style="text-align:right;"><strong>QUOTATION: ${q.id}</strong><br/>Date: ${window.formatDisplayDate(q.date)}</div></div>
-      <p><strong>To:</strong> ${window.esc(c.name)} (${window.esc(c.phone || '—')}) · ${window.esc(c.address || '')}</p>
-      ${renderFourRowStaticTable(items, q.discount || 0)}
-      <div style="display:flex;justify-content:space-between;gap:12px;margin-top:8px;padding:7px 11px;border:1px solid #cce3d2;border-radius:6px;background:#f7fcf8;font-size:12px;">
-        <span>Estimated PM Surya Ghar Subsidy (Direct DBT): <strong style="color:var(--green-700);">− ${window.formatINR(sub)}</strong></span>
-        <span>Net Effective Cost After Subsidy: <strong style="color:var(--blue-600);">${window.formatINR(net)}</strong></span>
-      </div>
-      <div class="qr-mini-inline">
-        <div class="qr-thumb">${buildQrHtml(Math.round(q.total * 0.1), `${q.id} Booking`)}</div>
-        <div style="font-size:11.5px;line-height:1.5;">
-          <strong style="color:var(--green-800);">Scan to Pay Online (Booking / Advance via UPI)</strong><br/>
-          Bank: <strong>${window.esc(b.bankName || '—')}</strong> · A/c: <strong>${window.esc(b.accountNo || '—')}</strong> · IFSC: <strong>${window.esc(b.ifsc || '—')}</strong><br/>
-          ${b.upiId ? `UPI ID: <strong>${window.esc(b.upiId)}</strong>` : 'Add your real UPI ID in Settings for instant scan-to-pay.'}
-        </div>
-      </div>
-      ${buildTermsHtml()}
-      <div class="a4-sign-row" style="margin-top:18px;">
-        <div class="a4-sign-box"><div style="height:46px;"></div><strong>Customer Acceptance</strong><br/>${window.esc(c.name)}</div>
-        <div class="a4-sign-box" style="border-top:none;">${b.customSealDataUrl ? `<img class="vendor-seal-img" src="${b.customSealDataUrl}"/>` : defaultSealSvg(b.name, b.proprietor)}<div style="border-top:1px solid #374151;padding-top:4px;"><strong>For ${window.esc(b.name)}</strong></div></div>
-      </div>`);
+    printDocModal(
+      `Quotation ${q.id}`,
+      renderOfficialLetterheadDoc({
+        docTitle: 'SOLAR QUOTATION / ESTIMATE',
+        docNoLabel: 'Quote No',
+        docNo: `AE/2026-27/${q.id}`,
+        date: q.date,
+        customer: c,
+        kw: q.capacityKw,
+        systemType: q.systemType,
+        items,
+        discount: q.discount || 0,
+        qrAmount: Math.round(q.total * 0.1),
+        showSubsidy: true
+      })
+    );
   }
 
   function printReceipt(id) {
     const p = state.payments.find(x => x.id === id); if (!p) return;
-    const c = state.customers.find(x => x.id === p.customerId) || { name: p.customerId };
+    const c = state.customers.find(x => x.id === p.customerId) || { name: p.customerId, phone: '', address: '' };
     const b = state.business;
+    const signHtml = b.customSealDataUrl
+      ? `<img class="lh-sign-img" src="${b.customSealDataUrl}" alt="Authorised Signatory"/>`
+      : `<img class="lh-sign-img" src="assets/vendor_sign_stamp.png" alt="For ARYA ENTERPRISES"/>`;
     printDocModal(`Payment Receipt ${p.id}`, `
-      <div class="a4-header"><div><strong style="font-size:18px;color:var(--green-800);">${window.esc(b.name)}</strong><br/>GSTIN: ${window.esc(b.gstin)} · ${window.esc(b.phone)}</div><div style="text-align:right;"><strong>RECEIPT: ${p.id}</strong><br/>Date: ${window.formatDisplayDate(p.date)}</div></div>
-      <p>Received with thanks from <strong>${window.esc(c.name)}</strong> a sum of <strong>${window.formatINR(p.amount)}</strong> via <strong>${window.esc(p.bankName || p.mode)}</strong> (${p.mode}, Ref: ${window.esc(p.ref)}) towards <strong>${window.esc(p.milestone)}</strong>.</p>
-      <div style="text-align:right;margin-top:28px;">${b.customSealDataUrl ? `<img class="vendor-seal-img" src="${b.customSealDataUrl}"/>` : defaultSealSvg(b.name, b.proprietor)}</div>`);
+      <div class="lh-page">
+        <img class="lh-header-img" src="assets/letterhead_header.png" alt="ARYA ENTERPRISES Header"/>
+        <div class="lh-body">
+          <div class="lh-title-strip">
+            <span class="lh-doc-type">PAYMENT RECEIPT</span>
+            <span class="lh-meta">Receipt No: <strong>${window.esc(p.id)}</strong> &nbsp;·&nbsp; Date: <strong>${window.formatDisplayDate(p.date)}</strong> &nbsp;·&nbsp; GSTIN: <strong>${window.esc(b.gstin)}</strong></span>
+          </div>
+          <div class="lh-info-box" style="margin:12px 0;padding:14px 16px;font-size:12.5px;line-height:1.7;">
+            Received with thanks from <strong>${window.esc(c.name)}</strong> a sum of <strong style="color:#0b5d1e;font-size:14px;">${window.formatINR(p.amount)}</strong>
+            (<em>${window.esc(window.numberToWordsINR(p.amount))}</em>) via <strong>${window.esc(p.bankName || p.mode)}</strong>
+            (${window.esc(p.mode)}, Ref/UTR: <strong>${window.esc(p.ref || '—')}</strong>) towards <strong>${window.esc(p.milestone || 'Solar System Payment')}</strong>.
+          </div>
+          <div class="lh-tc-sign-row" style="margin-top:26px;">
+            <div class="lh-bank-lines">
+              <div class="lh-bank-head">Official Bank Account:</div>
+              <div><strong>${window.esc(b.bankName)}</strong> · A/c: <strong>${window.esc(b.accountNo)}</strong> · IFSC: <strong>${window.esc(b.ifsc)}</strong> · UPI: <span class="lh-upi">${window.esc(b.upiId)}</span></div>
+            </div>
+            <div class="lh-sign-area">${signHtml}</div>
+          </div>
+        </div>
+        <img class="lh-footer-img" src="assets/letterhead_footer.png" alt="ARYA ENTERPRISES Footer"/>
+      </div>`);
   }
 
   function printInvoice(id) {
     const inv = state.invoices.find(x => x.id === id); if (!inv) return;
-    const c = state.customers.find(x => x.id === inv.customerId) || { name: inv.customerId, phone: '', address: '' };
-    const b = state.business;
-    const half = Math.round(inv.gstAmount / 2);
-    const bal = Math.max(0, inv.total - Number(inv.paid || 0));
-    const tableHtml = (Array.isArray(inv.items) && inv.items.length === 4)
-      ? renderFourRowStaticTable(inv.items, inv.discount || 0)
-      : `<table class="data-table" style="min-width:0;"><thead><tr><th>Item / HSN</th><th class="num">Taxable</th><th class="num">Tax</th><th class="num">Total</th></tr></thead><tbody>
-          <tr><td>${window.esc(inv.notes)} (HSN ${inv.hsn})</td><td class="num">${window.formatINR(inv.taxable)}</td><td class="num">${inv.taxMode === 'IGST' ? `IGST ${window.formatINR(inv.gstAmount)}` : `CGST ${window.formatINR(half)} + SGST ${window.formatINR(inv.gstAmount - half)}`}</td><td class="num"><strong>${window.formatINR(inv.total)}</strong></td></tr>
-        </tbody></table>`;
-    printDocModal(`Tax Invoice ${inv.id}`, `
-      <div class="a4-header"><div><strong style="font-size:18px;color:var(--green-800);">${window.esc(b.name)}</strong><br/>GSTIN: ${window.esc(b.gstin)} · ${window.esc(b.address)} · Mob: ${window.esc(b.phone)}</div><div style="text-align:right;"><strong>TAX INVOICE: ${inv.id}</strong><br/>Date: ${window.formatDisplayDate(inv.date)}</div></div>
-      <p><strong>Billed To:</strong> ${window.esc(c.name)}${c.phone ? ` (${window.esc(c.phone)})` : ''}${c.address ? ` · ${window.esc(c.address)}` : ''}</p>
-      ${tableHtml}
-      <div class="qr-mini-inline">
-        <div class="qr-thumb">${buildQrHtml(bal || inv.total, inv.id)}</div>
-        <div style="font-size:11.5px;line-height:1.5;">
-          <strong style="color:var(--green-800);">Scan to Pay Balance Online (${window.formatINR(bal || inv.total)})</strong><br/>
-          Bank: <strong>${window.esc(b.bankName || '—')}</strong> · A/c: <strong>${window.esc(b.accountNo || '—')}</strong> · IFSC: <strong>${window.esc(b.ifsc || '—')}</strong><br/>
-          ${b.upiId ? `UPI ID: <strong>${window.esc(b.upiId)}</strong>` : 'Add your real UPI ID in Settings for instant scan-to-pay.'}
-        </div>
-      </div>
-      ${buildTermsHtml()}
-      <div class="a4-sign-row" style="margin-top:18px;">
-        <div class="a4-sign-box"><div style="height:46px;"></div><strong>Receiver's Signature</strong></div>
-        <div class="a4-sign-box" style="border-top:none;">${b.customSealDataUrl ? `<img class="vendor-seal-img" src="${b.customSealDataUrl}"/>` : defaultSealSvg(b.name, b.proprietor)}<div style="border-top:1px solid #374151;padding-top:4px;"><strong>Authorised Signatory · ${window.esc(b.name)}</strong></div></div>
-      </div>`);
+    const c = state.customers.find(x => x.id === inv.customerId) || { name: inv.customerId, phone: '', address: '', consumerNo: '' };
+    const items = (Array.isArray(inv.items) && inv.items.length === 4)
+      ? inv.items
+      : [{
+          sr: 1, key: 'solar', title: inv.notes || 'SOLAR POWER GENERATING SYSTEM',
+          spec: `Complete Solar Rooftop System (HSN ${inv.hsn || '85414300'})`,
+          dcrPrefix: '', dcrCode: '', make: 'ARYA ENTERPRISES', hsn: inv.hsn || '85414300',
+          qty: 1, unit: 'SET', gstPct: Number(inv.gstRate) || 5, total: Number(inv.total) || 0
+        }];
+    const bal = Math.max(0, (Number(inv.total) || 0) - (Number(inv.paid) || 0));
+    printDocModal(
+      `Tax Invoice ${inv.id}`,
+      renderOfficialLetterheadDoc({
+        docTitle: 'TAX INVOICE / GST BILL (ORIGINAL FOR RECIPIENT)',
+        docNoLabel: 'Invoice No',
+        docNo: `AE/2026-27/${inv.id}`,
+        date: inv.date,
+        customer: c,
+        kw: c.capacityKw || 2,
+        systemType: c.systemType || 'HYBRID',
+        items,
+        discount: inv.discount || 0,
+        qrAmount: bal > 0 ? bal : inv.total,
+        showSubsidy: false
+      })
+    );
   }
 
   // ==================== MAIN RENDER ====================
