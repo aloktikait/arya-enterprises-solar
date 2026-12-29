@@ -85,6 +85,9 @@
   let customerFilter = 'ALL';
   let masterSearch = '';
   let masterFilter = 'ALL';
+  let customerColGroup = 'ALL'; // ALL | G1 | G2 | G3 | G4 | G5
+  let customerViewMode = 'SHEET'; // SHEET (full 66-col editable Excel) | COMPACT
+  let customerLastSaved = '';
   let selectedReport = 'monthly_sales';
   let agreementClientId = state.customers[0]?.id || '';
   let waTemplateKey = 'quotation';
@@ -1041,8 +1044,121 @@
   }
 
   // ==================== VIEW 2: CUSTOMER MASTER REGISTRY ====================
+  function getPortalColumns() {
+    if (Array.isArray(window.PORTAL_CSV_COLUMNS) && window.PORTAL_CSV_COLUMNS.length === 66) {
+      return window.PORTAL_CSV_COLUMNS;
+    }
+    const keys = new Set();
+    state.customers.forEach(c => { if (c.portal) Object.keys(c.portal).forEach(k => keys.add(k)); });
+    return Array.from(keys);
+  }
+
+  function getExcelColWidth(col) {
+    if (col === 'Serial Number') return 62;
+    if (col === 'Consumer Name') return 188;
+    if (col === 'Mobile No. of Consumer') return 138;
+    if (col === 'Email of Consumer') return 172;
+    if (col === 'Consumer Address') return 260;
+    if (col === 'PV Module Serial No') return 280;
+    if (col === 'PV Module Make') return 230;
+    if (col === 'Discom Name' || col.startsWith('Scheme (')) return 215;
+    if (/Comment|Remarks|Branch Address/i.test(col)) return 195;
+    if (/Registration Number|Application Number/i.test(col)) return 172;
+    if (/Yes\/No|Y\/N|RWA\)|Quantity/i.test(col)) return 96;
+    if (/Bank|Status/i.test(col)) return 160;
+    return 142;
+  }
+
+  function getExcelColListId(col) {
+    if (col === 'Loan Applied at Bank') return 'excelBanksList';
+    if (col === 'Current Status of Application') return 'excelStatusList';
+    if (col === 'Loan Status : Pending/ Sanctioned/Rejected') return 'excelLoanStatusList';
+    if (col === 'Inspection Status (Approved/Return)') return 'excelInspList';
+    if (/Uploaded \(Yes\/No\)|Loan Taken \(Yes\/No\)/.test(col)) return 'excelYesNoList';
+    if (/Has Existing Capacity/.test(col)) return 'excelYNList';
+    return '';
+  }
+
+  function upsertTranchePayment(c, tranche) {
+    const isT1 = tranche === 1;
+    const amt = Number(isT1 ? c.disb1Amount : c.disb2Amount) || 0;
+    const dateIso = (isT1 ? c.disb1Date : c.disb2Date) || c.date || new Date().toISOString().slice(0, 10);
+    const utr = (isT1 ? c.disb1Utr : c.disb2Utr) || '';
+    const mile = isT1 ? '1st Bank Disbursal' : '2nd Bank Disbursal';
+    const bankName = (c.bank || '').trim() || 'Bank Disbursal (Update Bank)';
+    const mode = (c.bank || '').trim() ? 'BANK_LOAN' : 'BANK_TRANSFER';
+    const ref = utr ? `UTR-${utr}` : `${isT1 ? 'TR1' : 'TR2'}-${String(c.appNo || c.id).slice(-6)}`;
+    const existingIdx = state.payments.findIndex(p => p.customerId === c.id && p.milestone === mile);
+    if (amt > 0) {
+      if (existingIdx >= 0) {
+        Object.assign(state.payments[existingIdx], { amount: amt, date: dateIso, bankName, mode, ref });
+      } else {
+        state.payments.push({ id: window.nextReceiptId(state.payments), customerId: c.id, date: dateIso, amount: amt, mode, bankName, ref, milestone: mile });
+      }
+    } else if (existingIdx >= 0) {
+      state.payments.splice(existingIdx, 1);
+    }
+  }
+
+  function syncCustomerFromPortal(c, col, rawVal) {
+    if (!c) return;
+    if (!c.portal) c.portal = {};
+    let val = String(rawVal ?? '');
+    if (col === 'Consumer Number') val = val.replace(/^'/, '');
+    c.portal[col] = val;
+
+    const toNum = s => { const n = parseFloat(String(s || '').replace(/[^\d.\-]/g, '')); return Number.isFinite(n) ? n : 0; };
+    const inst = state.installations.find(i => i.customerId === c.id);
+
+    if (col === 'Serial Number') c.sr = parseInt(val, 10) || c.sr;
+    else if (col === 'Consumer Name') c.name = val.trim();
+    else if (col === 'Mobile No. of Consumer') c.phone = val.trim();
+    else if (col === 'Email of Consumer') c.email = val.trim();
+    else if (col === 'Consumer Address') c.address = val.trim();
+    else if (col === 'District Name') c.district = val.trim();
+    else if (col === 'State Name') c.state = val.trim();
+    else if (col === 'Application Number') c.appNo = val.trim();
+    else if (col === 'Consumer Registration Number') c.regNo = val.trim();
+    else if (col === 'Consumer Number') c.consumerNo = val.trim();
+    else if (col === 'Application Submitted Date') { const d = parsePortalDateIso(val); if (d) c.date = d; }
+    else if (col === 'Proposed PV Capacity (kWp)') c.capacityKw = Math.round(toNum(val) * 1000) / 1000;
+    else if (col === 'Sanction Load (kWp)') c.sanctionLoadKw = toNum(val);
+    else if (col === 'Current Status of Application') {
+      c.portalStatus = val.trim();
+      c.stage = /agreement/i.test(val) ? 'Agreement' : (/subsidy/i.test(val) ? 'Subsidy Stage' : 'Installation');
+      if (inst) { inst.stage = c.stage; inst.remarks = `Portal: ${c.portalStatus}`; }
+    }
+    else if (col === 'Loan Taken (Yes/No)') c.loanTaken = val.trim();
+    else if (col === 'Loan Applied at Bank') {
+      c.bank = val.trim();
+      state.payments.forEach(p => {
+        if (p.customerId === c.id && /bank disbursal/i.test(p.milestone || '')) {
+          p.bankName = c.bank || 'Bank Disbursal (Update Bank)';
+          p.mode = c.bank ? 'BANK_LOAN' : 'BANK_TRANSFER';
+        }
+      });
+    }
+    else if (col === 'Loan Status : Pending/ Sanctioned/Rejected') c.loanStatus = val.trim();
+    else if (col === 'Loan Disbursed Amount (First Tranche)') { c.disb1Amount = Math.round(toNum(val)); upsertTranchePayment(c, 1); }
+    else if (col === 'Loan Disbursed Date (First Tranche)') { c.disb1Date = parsePortalDateIso(val); if (c.disb1Amount > 0) upsertTranchePayment(c, 1); }
+    else if (col === 'Loan First Tranche Disbursal UTR') { c.disb1Utr = val.trim(); if (c.disb1Amount > 0) upsertTranchePayment(c, 1); }
+    else if (col === 'Loan Disbursed Amount (Second Tranche)') { c.disb2Amount = Math.round(toNum(val)); upsertTranchePayment(c, 2); }
+    else if (col === 'Loan Disbursed Date (Second Tranche)') { c.disb2Date = parsePortalDateIso(val); if (c.disb2Amount > 0) upsertTranchePayment(c, 2); }
+    else if (col === 'Loan Second Tranche Disbursal UTR') { c.disb2Utr = val.trim(); if (c.disb2Amount > 0) upsertTranchePayment(c, 2); }
+    else if (col === 'Solar Plant Installation Date') { c.installDate = parsePortalDateIso(val); if (inst && c.installDate) inst.targetDate = c.installDate; }
+    else if (col === 'PV Module Make') c.moduleMake = val.trim();
+    else if (col === 'PV Module Serial No') c.moduleSerial = val.trim();
+    else if (col === 'Inverter Make') c.inverterMake = val.trim();
+    else if (col === 'Inverter Capacity (kW)') c.inverterCapKw = val.trim();
+    else if (col === 'Inspection Status (Approved/Return)') { c.inspectionStatus = val.trim(); if (inst) inst.netMeterDone = /approved/i.test(val) || c.stage === 'Subsidy Stage'; }
+    else if (col === 'Inspection Date') c.inspectionDate = parsePortalDateIso(val);
+    else if (col === 'Subsidy Amount (Rs.)') c.subsidyAmount = Math.round(toNum(val));
+    else if (col === 'Subsidy Redeem Date') { if (inst) inst.subsidyClaimed = Boolean(val.trim()) || c.stage === 'Subsidy Stage'; }
+  }
+
   function renderCustomer() {
     const m = computeMetrics();
+    const allCols = getPortalColumns();
     const totalSubsidy = state.customers.reduce((s, c) => s + (Number(c.subsidyAmount) || 0), 0);
     const list = state.customers.filter(c => {
       const q = customerSearch.trim().toLowerCase();
@@ -1058,8 +1174,6 @@
       if (customerFilter === 'AGREEMENT') return c.stage === 'Agreement' || /agreement/i.test(c.portalStatus || '');
       if (customerFilter === 'DISBURSED') return (Number(c.disb1Amount) || 0) > 0 || (Number(c.disb2Amount) || 0) > 0 || getCustomerReceived(c.id) > 0;
       if (customerFilter === 'INSTALLED') return Boolean(c.installDate || c.moduleSerial);
-      if (customerFilter === 'QUOTED') return getCustomerQuote(c.id) > 0;
-      if (customerFilter === 'UNQUOTED') return getCustomerQuote(c.id) === 0;
       return true;
     });
 
@@ -1069,43 +1183,136 @@
     const cntDisb = state.customers.filter(c => (Number(c.disb1Amount) || 0) > 0 || (Number(c.disb2Amount) || 0) > 0 || getCustomerReceived(c.id) > 0).length;
     const cntDone = state.customers.filter(c => Boolean(c.installDate || c.moduleSerial)).length;
 
+    const groupRanges = {
+      ALL: [0, allCols.length],
+      G1: [0, 13],
+      G2: [13, 26],
+      G3: [26, 39],
+      G4: [39, 52],
+      G5: [52, allCols.length]
+    };
+    const [gStart, gEnd] = groupRanges[customerColGroup] || [0, allCols.length];
+    const scrollCols = allCols.slice(gStart, gEnd).filter(col => col !== 'Serial Number' && col !== 'Consumer Name');
+
+    const datalistsHtml = `
+      <datalist id="excelBanksList">${(window.INDIAN_BANKS || []).map(b => `<option value="${window.esc(b.name)}"></option>`).join('')}</datalist>
+      <datalist id="excelStatusList"><option value="Upload Agreement"></option><option value="Installation"></option><option value="Subsidy Request"></option><option value="Subsidy Disbursed"></option><option value="Completed"></option></datalist>
+      <datalist id="excelLoanStatusList"><option value="Pending"></option><option value="Sanctioned"></option><option value="Partial Disburse"></option><option value="Disbursed"></option><option value="Rejected"></option></datalist>
+      <datalist id="excelInspList"><option value="Approved"></option><option value="Return"></option><option value="Pending"></option></datalist>
+      <datalist id="excelYesNoList"><option value="Yes"></option><option value="No"></option></datalist>
+      <datalist id="excelYNList"><option value="Y"></option><option value="N"></option></datalist>`;
+
     return `
       ${renderTopbar(t('customer.title'), 'customer', `
-        <button class="btn btn-sm btn-soft-green" onclick="window.__AE.navigate('excel')">📊 ${t('importData')}</button>
-        <button class="btn btn-sm btn-outline" onclick="window.__AE.exportCustomersCsv()">⬇ ${state.lang === 'hi' ? '66-कॉलम Excel डाउनलोड' : 'Export Full 66-Col CSV'}</button>
+        <button class="btn btn-sm btn-soft-green" onclick="window.__AE.addBlankExcelRow()">+ ${state.lang === 'hi' ? 'नई रो जोड़ें' : 'Add Row'}</button>
+        <button class="btn btn-sm btn-outline" onclick="window.__AE.exportCustomersCsv()">⬇ ${state.lang === 'hi' ? '66-कॉलम Excel CSV' : 'Export 66-Col Excel'}</button>
         <button class="btn btn-sm btn-primary" onclick="window.__AE.openCustomerModal()">${t('customer.addBtn')}</button>
       `)}
+      ${datalistsHtml}
 
       <section class="kpi-grid cols-4">
-        <div class="kpi-card"><div class="kpi-icon-tile green">${NAV_ICONS.customer}</div><div class="kpi-body"><div class="kpi-label">${t('dash.totalCustomers')}</div><div class="kpi-value">${m.totalCustomers}</div><div class="kpi-sub green">PM Surya Ghar Portal</div></div></div>
-        <div class="kpi-card"><div class="kpi-icon-tile amber">${NAV_ICONS.advance}</div><div class="kpi-body"><div class="kpi-label">${state.lang === 'hi' ? 'कुल बैंक डिस्बर्सल (T1+T2)' : 'Bank Disbursed (T1+T2)'}</div><div class="kpi-value" style="font-size:17px;">${window.formatINR(m.totalReceived)}</div><div class="kpi-sub amber">${cntDisb} ${state.lang === 'hi' ? 'उपभोक्ता' : 'Consumers'}</div></div></div>
-        <div class="kpi-card"><div class="kpi-icon-tile blue">${NAV_ICONS.quotation}</div><div class="kpi-body"><div class="kpi-label">${state.lang === 'hi' ? 'कुल सब्सिडी राशि' : 'Total Subsidy Amount'}</div><div class="kpi-value" style="font-size:17px;">${window.formatINR(totalSubsidy)}</div><div class="kpi-sub blue">${cntSub} ${state.lang === 'hi' ? 'सब्सिडी रिक्वेस्ट' : 'Subsidy Request'}</div></div></div>
-        <div class="kpi-card"><div class="kpi-icon-tile purple">${NAV_ICONS.installation}</div><div class="kpi-body"><div class="kpi-label">${state.lang === 'hi' ? 'इंस्टॉल / कोटेशन बकाया' : 'Installed / Quote Pending'}</div><div class="kpi-value" style="font-size:17px;">${cntDone} / ${m.totalCustomers}</div><div class="kpi-sub purple">${state.lang === 'hi' ? 'कोटेशन' : 'Quote'}: ${window.formatINR(m.totalContract)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile green">${NAV_ICONS.customer}</div><div class="kpi-body"><div class="kpi-label">${state.lang === 'hi' ? 'कुल रो (ग्राहक) × कॉलम' : 'Total Rows × Columns'}</div><div class="kpi-value" id="cx_kpi_rows">${m.totalCustomers} × ${allCols.length}</div><div class="kpi-sub green">PM Surya Ghar Exact Sheet</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile amber">${NAV_ICONS.advance}</div><div class="kpi-body"><div class="kpi-label">${state.lang === 'hi' ? 'कुल बैंक डिस्बर्सल (T1+T2)' : 'Bank Disbursed (T1+T2)'}</div><div class="kpi-value" style="font-size:17px;" id="cx_kpi_rec">${window.formatINR(m.totalReceived)}</div><div class="kpi-sub amber">${cntDisb} ${state.lang === 'hi' ? 'उपभोक्ता' : 'Consumers'}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile blue">${NAV_ICONS.quotation}</div><div class="kpi-body"><div class="kpi-label">${state.lang === 'hi' ? 'कुल सब्सिडी राशि' : 'Total Subsidy Amount'}</div><div class="kpi-value" style="font-size:17px;" id="cx_kpi_sub">${window.formatINR(totalSubsidy)}</div><div class="kpi-sub blue">${cntSub} ${state.lang === 'hi' ? 'सब्सिडी रिक्वेस्ट' : 'Subsidy Request'}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile purple">${NAV_ICONS.installation}</div><div class="kpi-body"><div class="kpi-label">${state.lang === 'hi' ? 'इंस्टॉल / डेटा सेव स्थिति' : 'Installed / Auto-Save'}</div><div class="kpi-value" style="font-size:17px;">${cntDone} / ${m.totalCustomers}</div><div class="kpi-sub green" id="cx_save_status">${customerLastSaved ? '✓ Saved ' + customerLastSaved : '✓ Auto-Save ON'}</div></div></div>
       </section>
 
       <div class="alert-banner" style="background:#effaf2;border-color:#b6e3c2;color:#0e5724;">
         ✓ ${state.lang === 'hi'
-          ? `आपके अपलोड किए गए PM Surya Ghar Excel/CSV के <strong>सभी ${m.totalCustomers} ग्राहक व सभी 66 कॉलम</strong> लोड हैं। किसी भी ग्राहक के सामने <strong>👁 Excel</strong> बटन दबाकर पूरा 66-कॉलम विवरण देखें या <strong>Edit</strong> से मोबाइल/कोटेशन राशि अपडेट करें।`
-          : `All <strong>${m.totalCustomers} consumers &amp; all 66 columns</strong> from your uploaded PM Surya Ghar Excel/CSV are loaded verbatim. Click <strong>👁 Excel</strong> on any row to view every portal column, or <strong>Edit</strong> to update phone/quote value.`}
+          ? `यह टेबल आपके Excel के <strong>हूबहू सभी ${m.totalCustomers} रो और सभी ${allCols.length} कॉलम</strong> में खुली है। <strong>किसी भी सेल (मोबाइल, ईमेल, पता, बैंक, T1/T2, UTR, सीरियल नंबर, सब्सिडी आदि)</strong> पर सीधे क्लिक करके एडिट करें — टाइप करते ही <strong>ऑटो-सेव</strong> होता है और डैशबोर्ड/कोटेशन/एडवांस पेमेंट अपने आप अपडेट हो जाते हैं।`
+          : `Showing your exact Excel file structure: <strong>all ${m.totalCustomers} rows × all ${allCols.length} columns</strong>. Click <strong>any cell</strong> (Mobile, Email, Address, Bank, 1st/2nd Tranche, UTR, Serial No., Subsidy, etc.) to edit inline — changes <strong>auto-save</strong> and sync live across Dashboard, Quotation, Advance Payment &amp; CSV Export!`}
       </div>
 
-      <div class="section-toolbar">
-        <div class="search-box">
-          <span class="search-ic">🔍</span>
-          <input type="text" placeholder="${state.lang === 'hi' ? 'नाम, App No, Consumer No, UTR, बैंक, सीरियल नंबर या पता खोजें...' : 'Search name, App No, Consumer No, UTR, bank, serial no, address...'}" value="${window.esc(customerSearch)}" oninput="window.__AE.setCustomerSearch(this.value)"/>
+      <div class="section-toolbar" style="flex-direction:column;align-items:stretch;gap:9px;">
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
+          <div class="search-box">
+            <span class="search-ic">🔍</span>
+            <input class="cx-search-input" type="text" placeholder="${state.lang === 'hi' ? 'किसी भी कॉलम में खोजें (नाम, मोबाइल, ईमेल, App No, CA, बैंक, UTR, सीरियल...)' : 'Search across all 66 columns (name, mobile, email, App No, CA, bank, UTR, serial...)'}" value="${window.esc(customerSearch)}" oninput="window.__AE.setCustomerSearch(this.value)"/>
+          </div>
+          <div class="pill-tabs">
+            <button class="pill-tab ${customerViewMode === 'SHEET' ? 'active' : ''}" onclick="window.__AE.setCustomerViewMode('SHEET')">📊 Full 66-Col Excel (${allCols.length})</button>
+            <button class="pill-tab ${customerViewMode === 'COMPACT' ? 'active' : ''}" onclick="window.__AE.setCustomerViewMode('COMPACT')">☰ Compact View</button>
+          </div>
         </div>
-        <div class="pill-tabs">
-          ${[
-            ['ALL', `${t('customer.all')} (${m.totalCustomers})`],
-            ['INSTALLATION', `Installation (${cntInst})`],
-            ['SUBSIDY', `Subsidy (${cntSub})`],
-            ['AGREEMENT', `Agreement (${cntAgr})`],
-            ['DISBURSED', `Disbursed (${cntDisb})`],
-            ['INSTALLED', `Installed (${cntDone})`]
-          ].map(([k, lbl]) => `<button class="pill-tab ${customerFilter === k ? 'active' : ''}" onclick="window.__AE.setCustomerFilter('${k}')">${lbl}</button>`).join('')}
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
+          <div class="pill-tabs">
+            ${[
+              ['ALL', `${t('customer.all')} (${m.totalCustomers})`],
+              ['INSTALLATION', `Installation (${cntInst})`],
+              ['SUBSIDY', `Subsidy (${cntSub})`],
+              ['AGREEMENT', `Agreement (${cntAgr})`],
+              ['DISBURSED', `Disbursed (${cntDisb})`],
+              ['INSTALLED', `Installed (${cntDone})`]
+            ].map(([k, lbl]) => `<button class="pill-tab ${customerFilter === k ? 'active' : ''}" onclick="window.__AE.setCustomerFilter('${k}')">${lbl}</button>`).join('')}
+          </div>
+          ${customerViewMode === 'SHEET' ? `
+          <div class="pill-tabs">
+            ${[
+              ['ALL', 'All 66 Cols'],
+              ['G1', '1–13: Consumer'],
+              ['G2', '14–26: DISCOM'],
+              ['G3', '27–39: Bank & Loan'],
+              ['G4', '40–52: Plant/DCR'],
+              ['G5', '53–66: Subsidy']
+            ].map(([k, lbl]) => `<button class="pill-tab ${customerColGroup === k ? 'active' : ''}" onclick="window.__AE.setCustomerColGroup('${k}')">${lbl}</button>`).join('')}
+          </div>` : ''}
         </div>
       </div>
 
+      ${customerViewMode === 'SHEET' ? `
+      <div class="excel-sheet-hint">
+        <span>← → ${state.lang === 'hi' ? 'सभी 66 कॉलम देखने के लिए दाएँ-बाएँ स्क्रॉल करें · पीले सेल (मास्क्ड मोबाइल/ईमेल) पर क्लिक करके असली नंबर भरें' : 'Scroll horizontally for all 66 columns · Soft yellow cells mark masked mobile/email ready for you to type real details'}</span>
+        <span><strong>${list.length}</strong> ${state.lang === 'hi' ? 'रो दिख रही हैं' : 'rows shown'} · <strong>${scrollCols.length + 2}</strong> ${state.lang === 'hi' ? 'कॉलम' : 'cols'}</span>
+      </div>
+      <div class="table-card excel-sheet-card">
+        <div class="excel-sheet-scroll">
+          <table class="excel-sheet-table">
+            <thead>
+              <tr>
+                <th class="sticky-col sticky-act">Row</th>
+                <th class="sticky-col sticky-sr"><span class="col-num">#1</span>Serial Number</th>
+                <th class="sticky-col sticky-name"><span class="col-num">#7</span>Consumer Name</th>
+                ${scrollCols.map(col => {
+                  const colNum = allCols.indexOf(col) + 1;
+                  const w = getExcelColWidth(col);
+                  return `<th style="min-width:${w}px;width:${w}px;" title="#${colNum} ${window.esc(col)}"><span class="col-num">#${colNum}</span>${window.esc(col)}</th>`;
+                }).join('')}
+              </tr>
+            </thead>
+            <tbody>
+              ${list.map(c => {
+                const p = c.portal || {};
+                const srVal = p['Serial Number'] !== undefined ? p['Serial Number'] : String(c.sr || '');
+                const nameVal = p['Consumer Name'] !== undefined ? p['Consumer Name'] : (c.name || '');
+                return `<tr data-cid="${window.esc(c.id)}">
+                  <td class="sticky-col sticky-act">
+                    <div class="row-act-box">
+                      <button type="button" class="btn-row-ic green" title="Edit All 66 Columns in Form" onclick="window.__AE.viewCustomerDetail('${c.id}')">✎</button>
+                      <button type="button" class="btn-row-ic red" title="Delete Row" onclick="window.__AE.deleteCustomer('${c.id}')">×</button>
+                    </div>
+                  </td>
+                  <td class="sticky-col sticky-sr">
+                    <input class="xl-in xl-sr" value="${window.esc(srVal)}" data-col="Serial Number" onchange="window.__AE.updateExcelCell('${c.id}','Serial Number',this.value,this)"/>
+                  </td>
+                  <td class="sticky-col sticky-name">
+                    <input class="xl-in xl-bold" value="${window.esc(nameVal)}" data-col="Consumer Name" onchange="window.__AE.updateExcelCell('${c.id}','Consumer Name',this.value,this)"/>
+                  </td>
+                  ${scrollCols.map(col => {
+                    const val = p[col] !== undefined ? p[col] : '';
+                    const isMasked = (col === 'Mobile No. of Consumer' && /\*/.test(val)) || (col === 'Email of Consumer' && /\*/.test(val));
+                    const isBlankBank = col === 'Loan Applied at Bank' && !val && ((Number(c.disb1Amount) || 0) > 0 || (Number(c.disb2Amount) || 0) > 0);
+                    const listAttr = getExcelColListId(col);
+                    return `<td class="${isMasked || isBlankBank ? 'xl-warn-cell' : ''}">
+                      <input class="xl-in" ${listAttr ? `list="${listAttr}"` : ''} value="${window.esc(val)}" placeholder="${isBlankBank ? 'Enter bank...' : ''}" onchange="window.__AE.updateExcelCell('${c.id}',${JSON.stringify(col).replace(/"/g, '&quot;')},this.value,this)"/>
+                    </td>`;
+                  }).join('')}
+                </tr>`;
+              }).join('')}
+              ${list.length === 0 ? `<tr><td colspan="${scrollCols.length + 3}" style="text-align:center;padding:24px;color:var(--text-muted);">No matching consumer rows.</td></tr>` : ''}
+            </tbody>
+          </table>
+        </div>
+      </div>` : `
       <div class="table-card">
         <div class="table-wrap">
           <table class="data-table customer-table-wide">
@@ -1117,125 +1324,76 @@
                 <th>Capacity / Load / Subsidy</th>
                 <th>Bank &amp; Disbursal (1st / 2nd)</th>
                 <th>Plant / Module / Inspection</th>
-                <th class="num">Quote / Rec / Due</th>
                 <th>Portal Status &amp; Stage</th>
                 <th>${t('actions')}</th>
               </tr>
             </thead>
             <tbody>
               ${list.map(c => {
-                const cv = getCustomerQuote(c.id);
-                const rec = getCustomerReceived(c.id);
-                const disc = Number(c.discount) || 0;
-                const pend = Math.max(0, cv - rec - disc);
                 const p = c.portal || {};
-                const subDiv = p['Sub Division Name'] || '';
-                const divName = p['Division Name'] || '';
-                const dist = c.district || p['District Name'] || '';
-                const agrDone = (p['Vendor Consumer Agreement Uploaded (Yes/No)'] || '').toLowerCase() === 'yes';
-                const serialCount = c.moduleSerial ? c.moduleSerial.split(',').filter(s => s.trim()).length : 0;
+                const bankLbl = getConsumerBankLabel(c);
                 const t1Amt = Number(c.disb1Amount) || 0;
                 const t2Amt = Number(c.disb2Amount) || 0;
-                const banks = Array.from(new Set(state.payments.filter(x => x.customerId === c.id && x.bankName).map(x => x.bankName)));
-                const bankLbl = c.bank || (banks.length ? banks[banks.length - 1] : '');
-                const subAmt = Number(c.subsidyAmount) || 0;
+                const serialCount = c.moduleSerial ? c.moduleSerial.split(',').filter(s => s.trim()).length : 0;
                 const statusBadgeCls = /subsidy/i.test(c.portalStatus || '') ? 'badge-blue' : (/agreement/i.test(c.portalStatus || '') ? 'badge-amber' : 'badge-green');
                 return `<tr>
                   <td><strong>${c.sr}</strong></td>
                   <td style="min-width:190px;">
-                    <div style="font-weight:800;color:#0f2417;">${window.esc(c.name)}</div>
-                    <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">📞 ${window.esc(c.phone || '—')} ${c.email ? '· ✉ ' + window.esc(c.email) : ''}</div>
-                    <div style="font-size:10.5px;color:#4f6657;margin-top:2px;max-width:230px;white-space:normal;line-height:1.25;">${window.esc(c.address || '')}${dist ? ' · <b>' + window.esc(dist) + '</b>' : ''}</div>
-                  </td>
-                  <td style="min-width:175px;">
-                    <div style="font-size:11.5px;font-weight:800;color:var(--green-800);">${window.esc(c.appNo || '—')}</div>
-                    <div style="font-size:11px;color:var(--text);margin-top:1px;">CA: <b>${window.esc(c.consumerNo || '—')}</b></div>
-                    <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">${window.esc(p['Application Submitted Date'] || c.date || '')}</div>
-                    ${subDiv || divName ? `<div style="font-size:10px;color:#526b5c;margin-top:1px;">${window.esc(divName)}${subDiv ? ' / ' + window.esc(subDiv) : ''}</div>` : ''}
-                  </td>
-                  <td style="min-width:130px;">
-                    <span class="badge badge-green">${c.capacityKw} kWp</span>
-                    <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">Load: <b>${c.sanctionLoadKw || p['Sanction Load (kWp)'] || '—'} kW</b></div>
-                    <div style="font-size:11px;font-weight:800;color:#1d4ed8;margin-top:2px;">Sub: ${window.formatINR(subAmt)}</div>
-                    <div style="font-size:10px;margin-top:1px;">Agr: <b style="color:${agrDone ? 'var(--green-700)' : '#b45309'};">${agrDone ? 'Yes' : 'No'}</b></div>
-                  </td>
-                  <td style="min-width:190px;">
-                    ${bankLbl ? `<span class="bank-badge">🏦 ${window.esc(bankLbl)}</span>` : `<span style="font-size:10.5px;color:var(--text-soft);">Loan: ${window.esc(c.loanTaken || 'No')}</span>`}
-                    ${c.loanStatus ? `<div style="font-size:10px;font-weight:700;color:#475569;margin-top:2px;">Status: ${window.esc(c.loanStatus)}</div>` : ''}
-                    ${t1Amt > 0 ? `<div style="font-size:10.5px;margin-top:2px;color:#0f5132;"><b>T1:</b> ${window.formatINR(t1Amt)} (${window.esc(p['Loan Disbursed Date (First Tranche)'] || c.disb1Date)})${c.disb1Utr ? `<br><span style="color:#64748b;">UTR: ${window.esc(c.disb1Utr)}</span>` : ''}</div>` : ''}
-                    ${t2Amt > 0 ? `<div style="font-size:10.5px;margin-top:2px;color:#1e40af;"><b>T2:</b> ${window.formatINR(t2Amt)} (${window.esc(p['Loan Disbursed Date (Second Tranche)'] || c.disb2Date)})${c.disb2Utr ? `<br><span style="color:#64748b;">UTR: ${window.esc(c.disb2Utr)}</span>` : ''}</div>` : ''}
-                  </td>
-                  <td style="min-width:155px;">
-                    ${c.installDate ? `<div style="font-size:10.5px;font-weight:700;color:var(--green-800);">✓ Installed: ${window.esc(p['Solar Plant Installation Date'] || c.installDate)}</div>` : `<div style="font-size:10.5px;color:var(--text-soft);">Installation Pending</div>`}
-                    ${c.moduleMake ? `<div style="font-size:10px;color:#334155;margin-top:2px;max-width:165px;white-space:normal;line-height:1.2;">${window.esc(c.moduleMake.slice(0, 42))}${c.moduleMake.length > 42 ? '…' : ''}</div>` : ''}
-                    ${serialCount > 0 ? `<div style="margin-top:2px;"><span class="badge badge-blue">DCR/SN: ${serialCount} Panels</span></div>` : ''}
-                    ${c.inverterMake ? `<div style="font-size:10px;color:#475569;margin-top:1px;">Inv: ${window.esc(c.inverterMake)} (${window.esc(c.inverterCapKw || '')}kW)</div>` : ''}
-                    ${c.inspectionStatus ? `<div style="margin-top:2px;"><span class="badge badge-green">Insp: ${window.esc(c.inspectionStatus)}</span></div>` : ''}
-                  </td>
-                  <td class="num" style="min-width:115px;">
-                    <div style="font-size:11px;color:var(--text-muted);">Q: <b>${cv > 0 ? window.formatINR(cv) : 'Set Quote'}</b></div>
-                    <div style="font-size:11.5px;color:var(--green-800);font-weight:800;">R: ${window.formatINR(rec)}</div>
-                    ${cv > 0 ? `<div style="font-size:10.5px;color:${pend > 0 ? '#b45309' : 'var(--green-700)'};font-weight:700;">Due: ${window.formatINR(pend)}</div>` : ''}
+                    <div style="font-weight:800;">${window.esc(c.name)}</div>
+                    <div style="font-size:11px;color:var(--text-muted);">📞 ${window.esc(c.phone || '—')} ${c.email ? '· ✉ ' + window.esc(c.email) : ''}</div>
+                    <div style="font-size:10.5px;color:#4f6657;">${window.esc(c.address || '')}${c.district ? ' · <b>' + window.esc(c.district) + '</b>' : ''}</div>
                   </td>
                   <td>
-                    <span class="badge ${statusBadgeCls}" style="margin-bottom:4px;display:inline-flex;">${window.esc(c.portalStatus || c.stage)}</span><br>
-                    <select class="form-control" style="padding:3px 5px;font-size:11px;min-width:115px;" onchange="window.__AE.updateCustomerStage('${c.id}', this.value)">
-                      ${['Installation', 'Agreement', 'Subsidy Stage'].map(st => `<option value="${st}" ${c.stage === st ? 'selected' : ''}>${st}</option>`).join('')}
-                    </select>
+                    <div style="font-size:11.5px;font-weight:800;color:var(--green-800);">${window.esc(c.appNo || '—')}</div>
+                    <div style="font-size:11px;">CA: <b>${window.esc(c.consumerNo || '—')}</b></div>
+                    <div style="font-size:10px;color:#526b5c;">${window.esc(p['Division Name'] || '')}</div>
                   </td>
+                  <td>
+                    <span class="badge badge-green">${c.capacityKw} kWp</span>
+                    <div style="font-size:11px;font-weight:800;color:#1d4ed8;margin-top:2px;">Sub: ${window.formatINR(c.subsidyAmount || 0)}</div>
+                  </td>
+                  <td>
+                    ${bankLbl ? `<span class="bank-badge">🏦 ${window.esc(bankLbl)}</span>` : `<span style="font-size:10.5px;color:var(--text-soft);">Loan: ${window.esc(c.loanTaken || 'No')}</span>`}
+                    ${t1Amt > 0 ? `<div style="font-size:10.5px;color:#0f5132;"><b>T1:</b> ${window.formatINR(t1Amt)}</div>` : ''}
+                    ${t2Amt > 0 ? `<div style="font-size:10.5px;color:#1e40af;"><b>T2:</b> ${window.formatINR(t2Amt)}</div>` : ''}
+                  </td>
+                  <td>
+                    ${c.installDate ? `<div style="font-size:10.5px;font-weight:700;color:var(--green-800);">✓ ${window.esc(p['Solar Plant Installation Date'] || c.installDate)}</div>` : `<div style="font-size:10.5px;color:var(--text-soft);">Pending</div>`}
+                    ${serialCount > 0 ? `<span class="badge badge-blue">DCR: ${serialCount}</span>` : ''}
+                    ${c.inspectionStatus ? `<span class="badge badge-green">${window.esc(c.inspectionStatus)}</span>` : ''}
+                  </td>
+                  <td><span class="badge ${statusBadgeCls}">${window.esc(c.portalStatus || c.stage)}</span></td>
                   <td style="white-space:nowrap;">
-                    <div style="display:flex;flex-direction:column;gap:4px;">
-                      <button class="btn btn-xs btn-primary" onclick="window.__AE.viewCustomerDetail('${c.id}')">👁 Excel (66)</button>
-                      <div style="display:flex;gap:4px;">
-                        <button class="btn btn-xs btn-soft-blue" style="flex:1;" onclick="window.__AE.openCustomerModal('${c.id}')">${t('edit')}</button>
-                        <button class="btn btn-xs btn-soft-danger" onclick="window.__AE.deleteCustomer('${c.id}')">×</button>
-                      </div>
-                    </div>
+                    <button class="btn btn-xs btn-primary" onclick="window.__AE.viewCustomerDetail('${c.id}')">✎ Edit (66)</button>
+                    <button class="btn btn-xs btn-soft-danger" onclick="window.__AE.deleteCustomer('${c.id}')">×</button>
                   </td>
                 </tr>`;
               }).join('')}
             </tbody>
           </table>
         </div>
-      </div>`;
+      </div>`}`;
   }
 
   function viewCustomerDetail(id) {
     const c = state.customers.find(x => x.id === id);
     if (!c) return;
     const p = c.portal || {};
+    const allCols = getPortalColumns();
     const sections = [
-      {
-        title: '1. Application & Registration',
-        keys: ['Serial Number', 'Application Submitted Date', 'Consumer Registration Number', 'Application Number', 'Scheme (PM Surya Ghar/ Scheme 4/Scheme 5)', 'Current Status of Application', 'Connection Category Name (RWA/Domestic)', 'No. of House (RWA)']
-      },
-      {
-        title: '2. Consumer & Location Details',
-        keys: ['Consumer Name', 'Mobile No. of Consumer', 'Email of Consumer', 'Consumer Address', 'District Name', 'State Name', 'Consumer Number']
-      },
-      {
-        title: '3. Vendor Selection, Agreement & DISCOM',
-        keys: ['Vendor Selection Date By Consumer', 'Vendor Consent Date', 'Vendor Consumer Agreement Uploaded (Yes/No)', 'Vendor Consumer Agreement Uploading Date', 'Sanction Load (kWp)', 'Proposed PV Capacity (kWp)', 'Discom Name', 'Circle Name', 'Division Name', 'Sub Division Name', 'Has Existing Capacity (Y/N)', 'Existing Capacity (kWp)']
-      },
-      {
-        title: '4. Bank Loan & 1st / 2nd Tranche Disbursals',
-        keys: ['Loan Taken (Yes/No)', 'Loan Application Date', 'Loan Applied at Bank', 'Bank Branch Address', 'Loan Status : Pending/ Sanctioned/Rejected', 'Loan Sanctioned date', 'Loan rejection Date', 'Loan Disbursed Date (First Tranche)', 'Loan Disbursed Amount (First Tranche)', 'Loan First Tranche Disbursal UTR', 'Loan Disbursed Date (Second Tranche)', 'Loan Disbursed Amount (Second Tranche)', 'Loan Second Tranche Disbursal UTR']
-      },
-      {
-        title: '5. Feasibility, Plant Installation, Modules & Inverter',
-        keys: ['Feasibility Applied (kW)', 'Feasibility Approved Date', 'Feasibility Returned Date', 'Feasibility Return (Remarks)', 'Solar Plant Installation Date', 'Installed PV Module Capacity (kWp)', 'PV Module Make', 'Module Capacity (WP)', 'Module Quantity', 'PV Module Serial No', 'Inverter Capacity (kW)', 'Inverter Make', 'Inverter Quantity']
-      },
-      {
-        title: '6. Inspection, Subsidy & Comments',
-        keys: ['Inspection Status (Approved/Return)', 'Inspection Date', 'Inspection Return Date', 'Inspection Return Comment', 'Subsidy Redeem Date', 'Subsidy Amount (Rs.)', 'Subsidy Return Date', 'Subsidy Return To (Installation / Inspection)', 'Subsidy Return Comment', 'Subsidy Verified Date', 'Subsidy Disbursed Date', 'Last Comment', 'Last Comment Date']
-      }
+      { title: '1. Application & Registration (Cols 1–6, 18, 66)', keys: ['Serial Number', 'Application Submitted Date', 'Consumer Registration Number', 'Application Number', 'Scheme (PM Surya Ghar/ Scheme 4/Scheme 5)', 'Current Status of Application', 'Connection Category Name (RWA/Domestic)', 'No. of House (RWA)'] },
+      { title: '2. Consumer, Mobile, Email & Location (Cols 7–13)', keys: ['Consumer Name', 'Mobile No. of Consumer', 'Email of Consumer', 'Consumer Address', 'District Name', 'State Name', 'Consumer Number'] },
+      { title: '3. Agreement & DISCOM Details (Cols 14–17, 19–26)', keys: ['Vendor Selection Date By Consumer', 'Vendor Consent Date', 'Vendor Consumer Agreement Uploaded (Yes/No)', 'Vendor Consumer Agreement Uploading Date', 'Sanction Load (kWp)', 'Proposed PV Capacity (kWp)', 'Discom Name', 'Circle Name', 'Division Name', 'Sub Division Name', 'Has Existing Capacity (Y/N)', 'Existing Capacity (kWp)'] },
+      { title: '4. Bank Loan & 1st / 2nd Tranche Disbursals (Cols 27–39)', keys: ['Loan Taken (Yes/No)', 'Loan Application Date', 'Loan Applied at Bank', 'Bank Branch Address', 'Loan Status : Pending/ Sanctioned/Rejected', 'Loan Sanctioned date', 'Loan rejection Date', 'Loan Disbursed Date (First Tranche)', 'Loan Disbursed Amount (First Tranche)', 'Loan First Tranche Disbursal UTR', 'Loan Disbursed Date (Second Tranche)', 'Loan Disbursed Amount (Second Tranche)', 'Loan Second Tranche Disbursal UTR'] },
+      { title: '5. Feasibility, Plant Installation, Modules & Inverter (Cols 40–52)', keys: ['Feasibility Applied (kW)', 'Feasibility Approved Date', 'Feasibility Returned Date', 'Feasibility Return (Remarks)', 'Solar Plant Installation Date', 'Installed PV Module Capacity (kWp)', 'PV Module Make', 'Module Capacity (WP)', 'Module Quantity', 'PV Module Serial No', 'Inverter Capacity (kW)', 'Inverter Make', 'Inverter Quantity'] },
+      { title: '6. Inspection, Subsidy & Comments (Cols 53–65)', keys: ['Inspection Status (Approved/Return)', 'Inspection Date', 'Inspection Return Date', 'Inspection Return Comment', 'Subsidy Redeem Date', 'Subsidy Amount (Rs.)', 'Subsidy Return Date', 'Subsidy Return To (Installation / Inspection)', 'Subsidy Return Comment', 'Subsidy Verified Date', 'Subsidy Disbursed Date', 'Last Comment', 'Last Comment Date'] }
     ];
     const body = `
-      <div class="excel-detail-wrap">
+      <form id="editAll66Form" class="excel-detail-wrap" onsubmit="event.preventDefault();window.__AE.saveAll66Columns('${c.id}');">
         <div class="excel-detail-banner">
           <div>
             <strong style="font-size:15px;">#${c.sr} — ${window.esc(c.name)}</strong>
-            <div style="font-size:12px;opacity:0.9;">${window.esc(c.appNo || '')} · CA: ${window.esc(c.consumerNo || '')} · ${c.capacityKw} kWp · Subsidy: ${window.formatINR(c.subsidyAmount || 0)}</div>
+            <div style="font-size:11.5px;opacity:0.92;">Edit ANY of the 66 exact Excel columns below (Mobile, Email, Bank, Tranches, DCR Serials, Subsidy, etc.) and click <b>Save All 66 Columns</b>.</div>
           </div>
           <span class="badge badge-green" style="font-size:11.5px;">${window.esc(c.portalStatus || c.stage)}</span>
         </div>
@@ -1244,21 +1402,23 @@
             <div class="excel-sec-title">${sec.title}</div>
             <div class="excel-detail-grid">
               ${sec.keys.map(k => {
+                const colIdx = allCols.indexOf(k);
                 const rawVal = p[k] !== undefined ? p[k] : '';
-                const isLong = String(rawVal).length > 44;
+                const isLong = k === 'Consumer Address' || k === 'PV Module Serial No' || k === 'PV Module Make' || String(rawVal).length > 44;
+                const listAttr = getExcelColListId(k);
                 return `<div class="excel-kv${isLong ? ' wide' : ''}">
-                  <div class="ekv-k">${window.esc(k)}</div>
-                  <div class="ekv-v${rawVal ? '' : ' empty'}">${rawVal ? window.esc(rawVal) : '—'}</div>
+                  <label class="ekv-k">${colIdx >= 0 ? `<span class="col-num">#${colIdx + 1}</span> ` : ''}${window.esc(k)}</label>
+                  <input class="ekv-input" data-pcol="${window.esc(k)}" ${listAttr ? `list="${listAttr}"` : ''} value="${window.esc(rawVal)}" placeholder="—"/>
                 </div>`;
               }).join('')}
             </div>
           </div>`).join('')}
-      </div>`;
+      </form>`;
     openModal(
-      `Complete PM Surya Ghar Excel Details (66 Columns) — ${c.name}`,
+      `Edit All 66 Excel Columns — ${c.name}`,
       body,
-      `<button class="btn btn-outline" onclick="window.__AE.closeModal()">Close</button>
-       <button class="btn btn-primary" onclick="window.__AE.closeModal();window.__AE.openCustomerModal('${c.id}')">✏ Edit Customer</button>`,
+      `<button class="btn btn-outline" onclick="window.__AE.closeModal()">Cancel</button>
+       <button class="btn btn-primary" onclick="window.__AE.saveAll66Columns('${c.id}')">💾 Save All 66 Columns</button>`,
       'wide'
     );
   }
@@ -2894,25 +3054,18 @@
   }
 
   function exportCustomersCsv() {
-    const portalCols = Array.isArray(window.PORTAL_CSV_COLUMNS) && window.PORTAL_CSV_COLUMNS.length
-      ? window.PORTAL_CSV_COLUMNS
-      : ['Serial Number', 'Application Submitted Date', 'Consumer Registration Number', 'Application Number', 'Current Status of Application', 'Consumer Name', 'Mobile No. of Consumer', 'Email of Consumer', 'Consumer Address', 'District Name', 'State Name', 'Consumer Number', 'Proposed PV Capacity (kWp)', 'Loan Applied at Bank', 'Loan Disbursed Amount (First Tranche)', 'Loan Disbursed Amount (Second Tranche)', 'Subsidy Amount (Rs.)'];
-    const headers = [...portalCols, 'Contract_Quote_Value', 'Total_Received', 'Discount', 'Pending_Amount'];
+    const portalCols = getPortalColumns();
     const rows = state.customers.map(c => {
       const p = c.portal || {};
-      const cv = getCustomerQuote(c.id);
-      const rec = getCustomerReceived(c.id);
-      const disc = Number(c.discount || 0);
-      const pend = Math.max(0, cv - rec - disc);
-      const baseVals = portalCols.map(col => p[col] !== undefined ? p[col] : '');
-      return [...baseVals, cv, rec, disc, pend].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
+      return portalCols.map(col => p[col] !== undefined ? p[col] : '')
+        .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
     });
-    const blob = new Blob(['\ufeff' + headers.join(',') + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\ufeff' + portalCols.map(h => `"${h.replace(/"/g, '""')}"`).join(',') + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `Arya_Enterprises_PM_Surya_Ghar_Clients_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `Vendor_My_Applications_Updated_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
-    toast('Full 66-column PM Surya Ghar CSV exported!');
+    toast(`Exported exact ${state.customers.length} rows × ${portalCols.length} columns Excel CSV!`);
   }
 
   function handleCsvUpload(input) {
@@ -3440,8 +3593,91 @@
     toggleLang() { state.lang = state.lang === 'hi' ? 'en' : 'hi'; saveState(); render(); },
     setChartFilter(v) { chartFilter = v; render(); },
     toggleChartTotal() { chartShowTotal = !chartShowTotal; render(); },
-    setCustomerSearch(v) { customerSearch = v; render(); },
+    setCustomerSearch(v) {
+      customerSearch = v;
+      render();
+      const inp = document.querySelector('.cx-search-input');
+      if (inp) { inp.focus(); inp.setSelectionRange(v.length, v.length); }
+    },
     setCustomerFilter(v) { customerFilter = v; render(); },
+    setCustomerColGroup(g) { customerColGroup = g; render(); },
+    setCustomerViewMode(m) { customerViewMode = m; render(); },
+    updateExcelCell(id, col, value, el) {
+      const c = state.customers.find(x => x.id === id);
+      if (!c) return;
+      syncCustomerFromPortal(c, col, value);
+      customerLastSaved = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      saveState();
+      if (el) {
+        const td = el.closest('td');
+        if (td) {
+          if ((col === 'Mobile No. of Consumer' || col === 'Email of Consumer') && !/\*/.test(value) && value.trim()) {
+            td.classList.remove('xl-warn-cell');
+          }
+          if (col === 'Loan Applied at Bank' && value.trim()) td.classList.remove('xl-warn-cell');
+          td.classList.add('xl-saved');
+          setTimeout(() => td.classList.remove('xl-saved'), 900);
+        }
+      }
+      const stEl = document.getElementById('cx_save_status');
+      if (stEl) stEl.textContent = `✓ Saved ${customerLastSaved}`;
+      const recEl = document.getElementById('cx_kpi_rec');
+      if (recEl) recEl.textContent = window.formatINR(state.payments.reduce((s, p) => s + (Number(p.amount) || 0), 0));
+      const subEl = document.getElementById('cx_kpi_sub');
+      if (subEl) subEl.textContent = window.formatINR(state.customers.reduce((s, x) => s + (Number(x.subsidyAmount) || 0), 0));
+    },
+    saveAll66Columns(id) {
+      const c = state.customers.find(x => x.id === id);
+      if (!c) return;
+      const form = document.getElementById('editAll66Form');
+      if (!form) return;
+      form.querySelectorAll('[data-pcol]').forEach(inp => {
+        const col = inp.getAttribute('data-pcol');
+        if (col) syncCustomerFromPortal(c, col, inp.value);
+      });
+      customerLastSaved = new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      saveState();
+      closeModal();
+      render();
+      toast(`All 66 columns saved for ${c.name}!`);
+    },
+    addBlankExcelRow() {
+      const cols = getPortalColumns();
+      const nextSr = state.customers.reduce((mx, c) => Math.max(mx, Number(c.sr) || 0), 0) + 1;
+      const newId = 'CUS-' + String(nextSr).padStart(3, '0') + '-' + String(Date.now()).slice(-3);
+      const portal = {};
+      cols.forEach(k => { portal[k] = ''; });
+      portal['Serial Number'] = String(nextSr);
+      portal['Scheme (PM Surya Ghar/ Scheme 4/Scheme 5)'] = 'PM Surya Ghar: Muft Bijli Yojana';
+      portal['Current Status of Application'] = 'Upload Agreement';
+      portal['State Name'] = 'UTTAR PRADESH';
+      portal['District Name'] = 'PRAYAGRAJ';
+      portal['Connection Category Name (RWA/Domestic)'] = 'Residential';
+      const today = new Date().toISOString().slice(0, 10);
+      const newCust = {
+        sr: nextSr, id: newId, name: `New Consumer #${nextSr}`, phone: '', email: '',
+        address: '', district: 'PRAYAGRAJ', state: 'UTTAR PRADESH',
+        appNo: '', regNo: '', consumerNo: '', capacityKw: 3, sanctionLoadKw: 1,
+        systemType: 'ON-GRID', date: today, quoteAmount: 0, discount: 0,
+        subsidyAmount: 78000, portalStatus: 'Upload Agreement', stage: 'Agreement',
+        bank: '', loanTaken: 'No', loanStatus: '', disb1Amount: 0, disb1Date: '', disb1Utr: '',
+        disb2Amount: 0, disb2Date: '', disb2Utr: '', installDate: '', moduleMake: '',
+        moduleSerial: '', inverterMake: '', inverterCapKw: '', inspectionStatus: '',
+        inspectionDate: '', portal
+      };
+      portal['Consumer Name'] = newCust.name;
+      portal['Proposed PV Capacity (kWp)'] = '3.000';
+      portal['Subsidy Amount (Rs.)'] = '78000.00';
+      state.customers.push(newCust);
+      state.installations.push({ id: 'INS-' + String(nextSr).padStart(3, '0'), customerId: newId, stage: 'Agreement', assignedTo: 'Anurag Pandey', targetDate: today, netMeterDone: false, subsidyClaimed: false, remarks: 'Added new row' });
+      customerSearch = '';
+      customerFilter = 'ALL';
+      customerViewMode = 'SHEET';
+      saveState();
+      render();
+      viewCustomerDetail(newId);
+      toast(`New row #${nextSr} added with all 66 columns!`);
+    },
     openCustomerModal, saveCustomer, viewCustomerDetail,
     updateCustomerStage(id, st) {
       const c = state.customers.find(x => x.id === id);
