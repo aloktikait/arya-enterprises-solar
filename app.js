@@ -4207,8 +4207,97 @@
     );
   }
 
+  // ==================== SCROLL PRESERVATION ENGINE ====================
+  let lastRenderViewKey = '';
+  let lastProfileTabsScrollLeft = 0;
+
+  function updateCloudPillsInPlace() {
+    const cloudSt = window.__AE_CLOUD ? window.__AE_CLOUD.getStatus() : { ready: false, user: null };
+    document.querySelectorAll('.cloud-pill').forEach(btn => {
+      if (cloudSt.user) {
+        btn.classList.add('synced');
+        btn.title = 'Cloud Synced';
+        btn.setAttribute('onclick', 'window.__AE.openCloudModal()');
+        btn.textContent = '☁ ' + (cloudSt.user.email || 'Synced').split('@')[0];
+      } else {
+        btn.classList.remove('synced');
+        btn.title = 'Save & access from any mobile/laptop';
+        btn.setAttribute('onclick', 'window.__AE.cloudSignIn()');
+        btn.textContent = '☁ ' + (state.lang === 'hi' ? 'क्लाउड सेव' : 'Cloud Sync');
+      }
+    });
+  }
+
+  function captureMainScroll(main) {
+    const snap = {
+      winX: window.scrollX || 0,
+      winY: window.scrollY || 0,
+      excelLeft: 0,
+      excelTop: 0,
+      tableWraps: [],
+      pfTabsLeft: lastProfileTabsScrollLeft
+    };
+    const xl = main.querySelector('.excel-sheet-scroll');
+    if (xl) {
+      snap.excelLeft = xl.scrollLeft;
+      snap.excelTop = xl.scrollTop;
+    }
+    main.querySelectorAll('.table-wrap').forEach(el => {
+      snap.tableWraps.push({ left: el.scrollLeft, top: el.scrollTop });
+    });
+    const pt = main.querySelector('.pf-tabs-bar');
+    if (pt) {
+      snap.pfTabsLeft = pt.scrollLeft;
+      lastProfileTabsScrollLeft = pt.scrollLeft;
+    }
+    return snap;
+  }
+
+  function restoreMainScroll(main, snap, sameView, sameProfile) {
+    const apply = () => {
+      if (sameView) {
+        const xl = main.querySelector('.excel-sheet-scroll');
+        if (xl) {
+          xl.scrollLeft = snap.excelLeft;
+          xl.scrollTop = snap.excelTop;
+        }
+        const wraps = main.querySelectorAll('.table-wrap');
+        snap.tableWraps.forEach((pos, idx) => {
+          if (wraps[idx]) {
+            wraps[idx].scrollLeft = pos.left;
+            wraps[idx].scrollTop = pos.top;
+          }
+        });
+      }
+      if (sameProfile) {
+        const pt = main.querySelector('.pf-tabs-bar');
+        if (pt) pt.scrollLeft = snap.pfTabsLeft;
+      }
+      if (sameView && (snap.winX || snap.winY)) {
+        window.scrollTo(snap.winX, snap.winY);
+      }
+    };
+    apply();
+    requestAnimationFrame(apply);
+  }
+
+  function bindScrollTrackers(main) {
+    const pt = main.querySelector('.pf-tabs-bar');
+    if (pt) {
+      pt.addEventListener('scroll', () => { lastProfileTabsScrollLeft = pt.scrollLeft; }, { passive: true });
+    }
+  }
+
   // ==================== MAIN RENDER ====================
   function render() {
+    const main = document.getElementById('mainView');
+    const viewKey = `${currentTab}|${selectedProfileCustomerId || ''}|${customerViewMode}|${customerColGroup}`;
+    const profileKey = `${currentTab}|${selectedProfileCustomerId || ''}`;
+    const sameView = viewKey === lastRenderViewKey;
+    const sameProfile = selectedProfileCustomerId && lastRenderViewKey.startsWith(profileKey + '|');
+    const snap = captureMainScroll(main);
+    if (!sameProfile) lastProfileTabsScrollLeft = 0;
+
     renderChrome();
     const views = {
       dashboard: renderDashboard,
@@ -4229,8 +4318,12 @@
       whatsapp: renderWhatsapp,
       agreement: renderAgreement
     };
-    const main = document.getElementById('mainView');
     main.innerHTML = (views[currentTab] || renderDashboard)();
+    lastRenderViewKey = viewKey;
+    bindScrollTrackers(main);
+    if (sameView || sameProfile) {
+      restoreMainScroll(main, snap, sameView, sameProfile);
+    }
     if (currentTab === 'quotation' && quoteFormOpen) recalcQuote(false);
   }
 
@@ -4761,7 +4854,17 @@
         business: Object.assign({}, window.DEFAULT_BUSINESS, parsed.business || {})
       });
       state = mergePortalSeedIntoState(combined);
-      saveState(); render();
+      try {
+        localStorage.setItem(window.STORAGE_KEY, JSON.stringify(state));
+      } catch (e) { /* ignore quota errors during remote hydrate */ }
+      const main = document.getElementById('mainView');
+      const ae = document.activeElement;
+      const isEditingInMain = main && ae && main.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+      if (isEditingInMain) {
+        updateCloudPillsInPlace();
+        return;
+      }
+      render();
     },
     syncEmbeddedCsvNow() {
       const beforeCount = state.customers.length;
@@ -4777,7 +4880,7 @@
         ? `Synced CSV safely! Added ${addedC} consumer(s) & ${addedP} bank disbursal(s) (manual edits kept safe).`
         : `All ${state.customers.length} CSV consumers & all 66 columns are already filled & up to date!`);
     },
-    onCloudStatusChange() { render(); },
+    onCloudStatusChange() { updateCloudPillsInPlace(); },
     onCloudError(msg) { toast('Cloud sync warning: ' + msg, 'warn'); },
     exportCustomersCsv, handleCsvUpload, commitCsvImport,
     downloadBackupJson() {

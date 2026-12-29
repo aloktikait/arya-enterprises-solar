@@ -1535,6 +1535,10 @@ a {
 .table-wrap {
   width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
 }
 
 table.data-table {
@@ -3552,6 +3556,9 @@ table.q4-table.q4-editor-table td {
   position: relative;
   background: #ffffff;
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y;
+  scroll-behavior: auto !important;
 }
 
 .excel-sheet-scroll::-webkit-scrollbar {
@@ -3737,10 +3744,15 @@ table.q4-table.q4-editor-table td {
   .excel-kv.wide {
     grid-column: span 1;
   }
+  .excel-sheet-table .sticky-act,
+  .excel-sheet-table .sticky-sr {
+    position: static;
+  }
   .excel-sheet-table .sticky-name {
-    width: 145px;
-    min-width: 145px;
-    max-width: 145px;
+    left: 0;
+    width: 132px;
+    min-width: 132px;
+    max-width: 132px;
   }
 }
 
@@ -3855,12 +3867,16 @@ table.q4-table.q4-editor-table td {
   display: flex;
   gap: 6px;
   overflow-x: auto;
+  overflow-y: hidden;
   padding: 8px;
   background: #ffffff;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-sm);
   -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
+  scroll-behavior: auto !important;
 }
 
 .pf-tab-btn {
