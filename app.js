@@ -73,7 +73,7 @@
   let quoteFormOpen = true;
   let editingQuoteId = null;
   let quoteDraftCustomerId = state.customers[0]?.id || '';
-  let quoteDraftType = 'HYBRID';
+  let quoteDraftType = 'ON-GRID';
   let quoteDraftKw = 2;
   let quoteDraftPanelWatt = 545;
   let quoteDraftDate = new Date().toISOString().slice(0, 10);
@@ -83,6 +83,8 @@
   let chartShowTotal = true;
   let customerSearch = '';
   let customerFilter = 'ALL';
+  let masterSearch = '';
+  let masterFilter = 'ALL';
   let selectedReport = 'monthly_sales';
   let agreementClientId = state.customers[0]?.id || '';
   let waTemplateKey = 'quotation';
@@ -1349,8 +1351,171 @@
   }
 
   // ==================== VIEW 3: QUOTATION GENERATOR (EXACT 4-ROW REFERENCE FORMAT) ====================
+  function getConsumerBankLabel(c) {
+    if (!c) return '';
+    const cp = state.payments.filter(p => p.customerId === c.id && p.bankName && !/update bank/i.test(p.bankName));
+    const bank = (c.bank || '').trim() || (cp.length ? cp[cp.length - 1].bankName : '');
+    return bank;
+  }
+
+  function renderMasterExcelConsumerTable(ctx) {
+    const list = state.customers.filter(c => {
+      const q = masterSearch.trim().toLowerCase();
+      const pVals = c.portal ? Object.values(c.portal) : [];
+      const matchQ = !q || [
+        c.sr, c.name, c.phone, c.appNo, c.consumerNo, c.district, c.bank,
+        c.systemType, c.portalStatus, c.loanStatus, c.disb1Utr, c.disb2Utr,
+        c.moduleMake, c.moduleSerial, c.inverterMake, ...pVals
+      ].some(v => String(v || '').toLowerCase().includes(q));
+      if (!matchQ) return false;
+      if (masterFilter === 'DISBURSED') return (Number(c.disb1Amount) || 0) > 0 || (Number(c.disb2Amount) || 0) > 0 || getCustomerReceived(c.id) > 0;
+      if (masterFilter === 'INSTALLED') return Boolean(c.installDate || c.moduleSerial);
+      if (masterFilter === 'SUBSIDY') return /subsidy/i.test(c.portalStatus || '') || c.stage === 'Subsidy Stage';
+      if (masterFilter === 'AGREEMENT') return /agreement/i.test(c.portalStatus || '') || c.stage === 'Agreement';
+      return true;
+    });
+    const cntDisb = state.customers.filter(c => (Number(c.disb1Amount) || 0) > 0 || (Number(c.disb2Amount) || 0) > 0 || getCustomerReceived(c.id) > 0).length;
+    const cntInst = state.customers.filter(c => Boolean(c.installDate || c.moduleSerial)).length;
+    const cntSub = state.customers.filter(c => /subsidy/i.test(c.portalStatus || '') || c.stage === 'Subsidy Stage').length;
+    const cntAgr = state.customers.filter(c => /agreement/i.test(c.portalStatus || '') || c.stage === 'Agreement').length;
+    const totSub = list.reduce((s, c) => s + (Number(c.subsidyAmount) || 0), 0);
+    const totT1 = list.reduce((s, c) => s + (Number(c.disb1Amount) || 0), 0);
+    const totT2 = list.reduce((s, c) => s + (Number(c.disb2Amount) || 0), 0);
+
+    return `
+      <div class="card" style="margin-top:16px;">
+        <div class="card-head-green">
+          <h3>📊 ${state.lang === 'hi'
+            ? `मास्टर कंज्यूमर लिस्ट (Excel के अनुसार — ${list.length}/${state.customers.length} ग्राहक)`
+            : `Master Consumer List (As per Uploaded Excel — ${list.length}/${state.customers.length} Consumers)`}</h3>
+          <button type="button" class="view-all-link" onclick="window.__AE.exportCustomersCsv()">⬇ Export 66-Col CSV</button>
+        </div>
+        <div class="card-body" style="padding-bottom:8px;">
+          <div class="alert-banner info" style="margin-bottom:10px;padding:8px 12px;font-size:11.5px;">
+            <div>
+              ℹ ${state.lang === 'hi'
+                ? `<strong>सिस्टम टाइप नोट:</strong> अपलोड किए गए PM Surya Ghar Excel/CSV में ऑन-ग्रिड / ऑफ-ग्रिड का अलग कॉलम नहीं है (यह आवासीय योजना नेट-मीटरिंग <strong>ON-GRID</strong> होती है) — इसलिए सभी 48 <strong>ON-GRID</strong> पर सेट हैं; नीचे किसी भी ग्राहक को 1 क्लिक में <strong>OFF-GRID / HYBRID</strong> बदल सकते हैं। जिन 12 डिस्बर्सल में बैंक नाम खाली है, वहाँ <strong>Set Bank</strong> दबाकर बैंक नाम भरें।`
+                : `<strong>System Type Note:</strong> The uploaded PM Surya Ghar CSV has no On-Grid / Off-Grid column (all 48 rows are residential net-metered PM Surya Ghar, defaulted to <strong>ON-GRID</strong>) — switch any row to <strong>OFF-GRID / HYBRID</strong> in 1 click below. Rows where Bank Name is blank in Excel are marked <strong>Blank in Excel</strong> so you can set them accurately.`}
+            </div>
+          </div>
+
+          <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:10px;">
+            <div class="search-box" style="max-width:340px;">
+              <span class="search-ic">🔍</span>
+              <input class="master-search-input" type="text" placeholder="${state.lang === 'hi' ? 'नाम, बैंक, UTR, App No, सीरियल...' : 'Search name, bank, UTR, App No, serial...'}" value="${window.esc(masterSearch)}" oninput="window.__AE.setMasterSearch(this.value)"/>
+            </div>
+            <div class="pill-tabs">
+              ${[
+                ['ALL', `All (${state.customers.length})`],
+                ['DISBURSED', `1st/2nd Disbursed (${cntDisb})`],
+                ['INSTALLED', `Installed (${cntInst})`],
+                ['SUBSIDY', `Subsidy Req (${cntSub})`],
+                ['AGREEMENT', `Agreement (${cntAgr})`]
+              ].map(([k, lbl]) => `<button type="button" class="pill-tab ${masterFilter === k ? 'active' : ''}" onclick="window.__AE.setMasterFilter('${k}')">${lbl}</button>`).join('')}
+            </div>
+          </div>
+
+          <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;margin-bottom:8px;color:var(--text-muted);">
+            <span>1st Amount Total: <strong style="color:#0b5d1e;">${window.formatINR(totT1)}</strong></span>
+            <span>2nd Amount Total: <strong style="color:#1d4ed8;">${window.formatINR(totT2)}</strong></span>
+            <span>Combined Disbursed: <strong style="color:var(--green-800);">${window.formatINR(totT1 + totT2)}</strong></span>
+            <span>Total Subsidy: <strong style="color:#1d4ed8;">${window.formatINR(totSub)}</strong></span>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table customer-table-wide">
+            <thead>
+              <tr>
+                <th>Sr</th>
+                <th>Consumer &amp; App / CA No.</th>
+                <th>System Type<br><span style="font-weight:500;font-size:9.5px;">On-Grid / Off-Grid</span></th>
+                <th>Bank Name &amp; Loan Status</th>
+                <th class="num">1st Amount<br><span style="font-weight:500;font-size:9.5px;">Date &amp; UTR</span></th>
+                <th class="num">2nd Amount<br><span style="font-weight:500;font-size:9.5px;">Date &amp; UTR</span></th>
+                <th>Installation Status<br><span style="font-weight:500;font-size:9.5px;">Date / Inspection / DCR</span></th>
+                <th class="num">Subsidy (₹)</th>
+                <th>${t('actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list.map(c => {
+                const p = c.portal || {};
+                const bankName = getConsumerBankLabel(c);
+                const t1 = Number(c.disb1Amount) || 0;
+                const t2 = Number(c.disb2Amount) || 0;
+                const sub = Number(c.subsidyAmount) || 0;
+                const serials = c.moduleSerial ? c.moduleSerial.split(',').filter(s => s.trim()).length : 0;
+                const statusCls = /subsidy/i.test(c.portalStatus || '') ? 'badge-blue' : (/agreement/i.test(c.portalStatus || '') ? 'badge-amber' : 'badge-green');
+                return `<tr>
+                  <td><strong>${c.sr}</strong></td>
+                  <td style="min-width:190px;">
+                    <div style="font-weight:800;color:#0f2417;">${window.esc(c.name)}</div>
+                    <div style="font-size:10.5px;color:var(--green-800);font-weight:700;">${window.esc(c.appNo || '')}</div>
+                    <div style="font-size:10.5px;color:var(--text-muted);">CA: <b>${window.esc(c.consumerNo || '—')}</b> · ${window.esc(c.phone || '')}</div>
+                    ${c.district ? `<div style="font-size:10px;color:#526b5c;">📍 ${window.esc(c.district)}</div>` : ''}
+                  </td>
+                  <td style="min-width:120px;">
+                    <span class="badge badge-green" style="margin-bottom:4px;display:inline-flex;">${c.capacityKw} kWp</span><br>
+                    <select class="form-control" style="padding:3px 5px;font-size:11px;min-width:100px;font-weight:700;" onchange="window.__AE.updateCustomerSystemType('${c.id}', this.value)">
+                      ${['ON-GRID', 'OFF-GRID', 'HYBRID'].map(tp => `<option value="${tp}" ${(c.systemType || 'ON-GRID') === tp ? 'selected' : ''}>${tp}</option>`).join('')}
+                    </select>
+                  </td>
+                  <td style="min-width:155px;">
+                    ${bankName
+                      ? `<span class="bank-badge">🏦 ${window.esc(bankName)}</span>`
+                      : ((t1 > 0 || t2 > 0)
+                        ? `<button type="button" class="btn btn-xs btn-soft-amber" onclick="window.__AE.openCustomerModal('${c.id}')">⚠ Blank in Excel — Set Bank</button>`
+                        : `<span style="font-size:11px;color:var(--text-soft);">Loan: ${window.esc(c.loanTaken || 'No')}</span>`)}
+                    ${c.loanStatus ? `<div style="font-size:10.5px;font-weight:700;color:#334155;margin-top:3px;">${window.esc(c.loanStatus)}</div>` : ''}
+                    ${p['Loan Sanctioned date'] ? `<div style="font-size:10px;color:#64748b;">Sanc: ${window.esc(p['Loan Sanctioned date'])}</div>` : ''}
+                  </td>
+                  <td class="num" style="min-width:130px;">
+                    ${t1 > 0
+                      ? `<div style="font-weight:800;color:#0b5d1e;">${window.formatINR(t1)}</div>
+                         <div style="font-size:10px;color:#475569;">${window.esc(p['Loan Disbursed Date (First Tranche)'] || c.disb1Date || '')}</div>
+                         ${c.disb1Utr ? `<div style="font-size:9.5px;color:#64748b;font-family:ui-monospace,monospace;">UTR: ${window.esc(c.disb1Utr)}</div>` : ''}`
+                      : `<span style="color:#94a3b8;">—</span>`}
+                  </td>
+                  <td class="num" style="min-width:130px;">
+                    ${t2 > 0
+                      ? `<div style="font-weight:800;color:#1d4ed8;">${window.formatINR(t2)}</div>
+                         <div style="font-size:10px;color:#475569;">${window.esc(p['Loan Disbursed Date (Second Tranche)'] || c.disb2Date || '')}</div>
+                         ${c.disb2Utr ? `<div style="font-size:9.5px;color:#64748b;font-family:ui-monospace,monospace;">UTR: ${window.esc(c.disb2Utr)}</div>` : ''}`
+                      : `<span style="color:#94a3b8;">—</span>`}
+                  </td>
+                  <td style="min-width:165px;">
+                    <span class="badge ${statusCls}">${window.esc(c.portalStatus || c.stage)}</span>
+                    ${c.installDate ? `<div style="font-size:10.5px;font-weight:700;color:var(--green-800);margin-top:2px;">✓ ${window.esc(p['Solar Plant Installation Date'] || c.installDate)}</div>` : `<div style="font-size:10px;color:#94a3b8;margin-top:2px;">Not Installed Yet</div>`}
+                    ${c.inspectionStatus ? `<div style="font-size:10px;font-weight:700;color:#0f5132;margin-top:1px;">Insp: ${window.esc(c.inspectionStatus)}${p['Inspection Date'] ? ' (' + window.esc(p['Inspection Date']) + ')' : ''}</div>` : ''}
+                    ${serials > 0 ? `<div style="font-size:10px;color:#1e40af;margin-top:1px;">DCR/SN: ${serials} Panels${c.inverterMake ? ' · ' + window.esc(c.inverterMake) : ''}</div>` : ''}
+                  </td>
+                  <td class="num" style="min-width:105px;">
+                    <div style="font-weight:800;color:#1d4ed8;">${window.formatINR(sub)}</div>
+                    ${p['Subsidy Redeem Date'] ? `<div style="font-size:9.5px;color:var(--green-700);">Redeem: ${window.esc(p['Subsidy Redeem Date'])}</div>` : `<div style="font-size:9.5px;color:#64748b;">Expected</div>`}
+                  </td>
+                  <td style="white-space:nowrap;">
+                    <div style="display:flex;flex-direction:column;gap:4px;">
+                      <button type="button" class="btn btn-xs btn-primary" onclick="window.__AE.startQuoteForCustomer('${c.id}')">+ Quotation</button>
+                      <div style="display:flex;gap:4px;">
+                        <button type="button" class="btn btn-xs btn-soft-green" onclick="window.__AE.viewCustomerDetail('${c.id}')">👁 66</button>
+                        <button type="button" class="btn btn-xs btn-soft-blue" onclick="window.__AE.openCustomerModal('${c.id}')">${t('edit')}</button>
+                      </div>
+                    </div>
+                  </td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+
   function renderQuotation() {
     if (!quoteDraftCustomerId && state.customers[0]) quoteDraftCustomerId = state.customers[0].id;
+    const selCust = state.customers.find(c => c.id === quoteDraftCustomerId) || null;
+    const selBank = getConsumerBankLabel(selCust);
+    const selP = (selCust && selCust.portal) || {};
     const sumInit = quoteDraftItems.reduce((s, it) => s + window.calcQuoteItemReverseGst(it).total, 0);
     const grandInit = Math.max(0, sumInit - Number(quoteDraftDiscount || 0));
 
@@ -1374,16 +1539,22 @@
         <div class="card-body">
           <form id="quoteForm" onsubmit="window.__AE.saveQuotation(event)">
             <div class="form-grid cols-4" style="margin-bottom:12px;">
-              <div class="form-group">
-                <label>${t('quote.selectCustomer')}</label>
+              <div class="form-group span-2">
+                <label>${t('quote.selectCustomer')} (Master Excel List — ${state.customers.length})</label>
                 <select class="form-control" id="qf_customer" onchange="window.__AE.autofillQuoteCustomer(this.value)" required>
-                  ${state.customers.map(c => `<option value="${c.id}" ${c.id === quoteDraftCustomerId ? 'selected' : ''}>${window.esc(c.name)} (${c.capacityKw} kWp)</option>`).join('')}
+                  ${state.customers.map(c => {
+                    const bk = getConsumerBankLabel(c);
+                    const t1 = Number(c.disb1Amount) || 0;
+                    const t2 = Number(c.disb2Amount) || 0;
+                    const sub = Number(c.subsidyAmount) || window.getPMSubsidy(c.capacityKw);
+                    return `<option value="${c.id}" ${c.id === quoteDraftCustomerId ? 'selected' : ''}>#${c.sr} ${window.esc(c.name)} — ${c.capacityKw}kWp ${c.systemType || 'ON-GRID'} | Sub: ₹${sub.toLocaleString('en-IN')}${bk ? ' | ' + bk : ''}${t1 ? ' | T1: ₹' + t1.toLocaleString('en-IN') : ''}${t2 ? ' | T2: ₹' + t2.toLocaleString('en-IN') : ''} | ${c.portalStatus || c.stage}</option>`;
+                  }).join('')}
                 </select>
               </div>
               <div class="form-group">
                 <label>${t('quote.systemType')}</label>
                 <select class="form-control" id="qf_type" onchange="window.__AE.applyQuotePreset()">
-                  ${['HYBRID', 'ON-GRID', 'OFF-GRID'].map(tp => `<option value="${tp}" ${quoteDraftType === tp ? 'selected' : ''}>${tp}</option>`).join('')}
+                  ${['ON-GRID', 'HYBRID', 'OFF-GRID'].map(tp => `<option value="${tp}" ${quoteDraftType === tp ? 'selected' : ''}>${tp}</option>`).join('')}
                 </select>
               </div>
               <div class="form-group">
@@ -1412,6 +1583,18 @@
                 </div>
               </div>
             </div>
+
+            ${selCust ? `
+            <div style="background:#f0faf3;border:1px solid #b7dec2;border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:11.5px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;">
+              <span><strong>#${selCust.sr} ${window.esc(selCust.name)}</strong> · <span class="badge badge-green">${selCust.capacityKw} kWp ${selCust.systemType || 'ON-GRID'}</span></span>
+              <span>App: <b>${window.esc(selCust.appNo || '—')}</b> · CA: <b>${window.esc(selCust.consumerNo || '—')}</b></span>
+              <span>Bank: <b>${window.esc(selBank || (selCust.disb1Amount ? 'Blank in Excel' : 'No Loan'))}</b>${selCust.loanStatus ? ` (${window.esc(selCust.loanStatus)})` : ''}</span>
+              <span>1st Amt: <b style="color:#0b5d1e;">${selCust.disb1Amount ? window.formatINR(selCust.disb1Amount) + (selP['Loan Disbursed Date (First Tranche)'] ? ' (' + window.esc(selP['Loan Disbursed Date (First Tranche)']) + ')' : '') : '—'}</b></span>
+              <span>2nd Amt: <b style="color:#1d4ed8;">${selCust.disb2Amount ? window.formatINR(selCust.disb2Amount) + (selP['Loan Disbursed Date (Second Tranche)'] ? ' (' + window.esc(selP['Loan Disbursed Date (Second Tranche)']) + ')' : '') : '—'}</b></span>
+              <span>Status: <b>${window.esc(selCust.portalStatus || selCust.stage)}</b>${selCust.inspectionStatus ? ` · Insp: <b style="color:#0f5132;">${window.esc(selCust.inspectionStatus)}</b>` : ''}</span>
+              <span>Subsidy: <b style="color:#1d4ed8;">${window.formatINR(selCust.subsidyAmount || window.getPMSubsidy(selCust.capacityKw))}</b></span>
+              <button type="button" class="btn btn-xs btn-outline" onclick="window.__AE.viewCustomerDetail('${selCust.id}')">👁 Full 66-Col Excel</button>
+            </div>` : ''}
 
             <div class="alert-banner info" style="margin-bottom:10px;padding:8px 12px;font-size:12px;">
               <div>💡 <strong>Reverse GST Mode:</strong> ${state.lang === 'hi'
@@ -1541,10 +1724,12 @@
                   </td>
                 </tr>`;
               }).join('')}
+              ${state.quotations.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:16px;">${state.lang === 'hi' ? 'अभी कोई कोटेशन सेव नहीं है। नीचे दी गई मास्टर कंज्यूमर लिस्ट में किसी भी ग्राहक के सामने <b>+ Quotation</b> दबाएँ।' : 'No saved quotations yet. Click <b>+ Quotation</b> on any consumer in the Master Excel List below to create one.'}</td></tr>` : ''}
             </tbody>
           </table>
         </div>
-      </div>`;
+      </div>
+      ${renderMasterExcelConsumerTable('quotation')}`;
   }
 
   // ==================== VIEW 4: GST BILLING ====================
@@ -1641,36 +1826,59 @@
         <div class="kpi-card"><div class="kpi-icon-tile amber">${NAV_ICONS.amount}</div><div class="kpi-body"><div class="kpi-label">Discounts (Separate)</div><div class="kpi-value">${window.formatINR(m.totalDiscount)}</div></div></div>
         <div class="kpi-card"><div class="kpi-icon-tile purple">${NAV_ICONS.service}</div><div class="kpi-body"><div class="kpi-label">Total Pending</div><div class="kpi-value">${window.formatINR(m.pendingAmount)}</div></div></div>
       </section>
-      <div class="table-card"><div class="table-wrap"><table class="data-table">
-        <thead><tr><th>${t('customer.colSr')}</th><th>Customer &amp; Bank Name</th><th class="num">1st Disbursal</th><th class="num">2nd Disbursal</th><th class="num">Total Received</th><th class="num">Balance</th><th>Progress</th><th>${t('actions')}</th></tr></thead>
+      <div class="table-card"><div class="table-wrap"><table class="data-table customer-table-wide">
+        <thead><tr><th>${t('customer.colSr')}</th><th>Consumer &amp; System</th><th>Bank Name &amp; Loan Status</th><th class="num">1st Amount (Date / UTR)</th><th class="num">2nd Amount (Date / UTR)</th><th class="num">Subsidy (₹)</th><th>Installation Status</th><th class="num">Total / Bal</th><th>${t('actions')}</th></tr></thead>
         <tbody>${state.customers.map(c => {
+          const p = c.portal || {};
           const cv = getCustomerQuote(c.id);
-          const cp = state.payments.filter(p => p.customerId === c.id);
+          const cp = state.payments.filter(x => x.customerId === c.id);
           const rec = getCustomerReceived(c.id);
-          const d1 = cp.filter(p => /1st|booking/i.test(p.milestone || '')).reduce((s, p) => s + Number(p.amount || 0), 0);
-          const d2 = cp.filter(p => /2nd|final/i.test(p.milestone || '')).reduce((s, p) => s + Number(p.amount || 0), 0);
+          const d1 = cp.filter(x => /1st|booking/i.test(x.milestone || '')).reduce((s, x) => s + Number(x.amount || 0), 0) || Number(c.disb1Amount || 0);
+          const d2 = cp.filter(x => /2nd|final/i.test(x.milestone || '')).reduce((s, x) => s + Number(x.amount || 0), 0) || Number(c.disb2Amount || 0);
           const disc = Number(c.discount) || 0;
           const bal = Math.max(0, cv - rec - disc);
-          const pct = cv > 0 ? Math.min(100, Math.round(((rec + disc) / cv) * 100)) : 0;
-          const banks = Array.from(new Set(cp.map(p => p.bankName).filter(Boolean)));
-          const bankLabel = banks.length ? banks.join(', ') : (c.bank || '—');
+          const bankLabel = getConsumerBankLabel(c);
+          const sub = Number(c.subsidyAmount) || window.getPMSubsidy(c.capacityKw);
+          const statusCls = /subsidy/i.test(c.portalStatus || '') ? 'badge-blue' : (/agreement/i.test(c.portalStatus || '') ? 'badge-amber' : 'badge-green');
           return `<tr>
             <td><strong>${c.sr}</strong></td>
-            <td>
+            <td style="min-width:170px;">
               <div style="font-weight:800;">${window.esc(c.name)}</div>
-              <div style="margin-top:3px;"><span class="bank-badge">🏦 ${window.esc(bankLabel)}</span></div>
+              <div style="font-size:10.5px;color:var(--text-muted);">${window.esc(c.appNo || '')}</div>
+              <span class="badge badge-green" style="margin-top:2px;">${c.capacityKw} kWp ${c.systemType || 'ON-GRID'}</span>
             </td>
-            <td class="num" style="font-weight:700;color:#0b5d1e;">${d1 > 0 ? window.formatINR(d1) : '—'}</td>
-            <td class="num" style="font-weight:700;color:#1d4ed8;">${d2 > 0 ? window.formatINR(d2) : '—'}</td>
-            <td class="num" style="color:var(--green-800);font-weight:800;">${window.formatINR(rec)}</td>
-            <td class="num" style="color:${bal > 0 ? '#b45309' : 'var(--green-700)'};font-weight:800;">${window.formatINR(bal)}</td>
-            <td style="min-width:110px;">
-              <div style="background:#e7efe9;height:7px;border-radius:999px;overflow:hidden;"><div style="width:${pct}%;background:var(--green-600);height:100%;"></div></div>
-              <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">${pct}% settled</div>
+            <td style="min-width:150px;">
+              ${bankLabel
+                ? `<span class="bank-badge">🏦 ${window.esc(bankLabel)}</span>`
+                : ((d1 > 0 || d2 > 0)
+                  ? `<button class="btn btn-xs btn-soft-amber" onclick="window.__AE.openCustomerModal('${c.id}')">⚠ Blank in Excel</button>`
+                  : `<span style="color:var(--text-soft);font-size:11px;">No Loan</span>`)}
+              ${c.loanStatus ? `<div style="font-size:10px;font-weight:700;color:#475569;margin-top:2px;">${window.esc(c.loanStatus)}</div>` : ''}
+            </td>
+            <td class="num" style="min-width:130px;">
+              ${d1 > 0 ? `<div style="font-weight:800;color:#0b5d1e;">${window.formatINR(d1)}</div><div style="font-size:10px;color:#475569;">${window.esc(p['Loan Disbursed Date (First Tranche)'] || c.disb1Date || '')}</div>${c.disb1Utr ? `<div style="font-size:9.5px;color:#64748b;font-family:ui-monospace,monospace;">UTR: ${window.esc(c.disb1Utr)}</div>` : ''}` : '—'}
+            </td>
+            <td class="num" style="min-width:130px;">
+              ${d2 > 0 ? `<div style="font-weight:800;color:#1d4ed8;">${window.formatINR(d2)}</div><div style="font-size:10px;color:#475569;">${window.esc(p['Loan Disbursed Date (Second Tranche)'] || c.disb2Date || '')}</div>${c.disb2Utr ? `<div style="font-size:9.5px;color:#64748b;font-family:ui-monospace,monospace;">UTR: ${window.esc(c.disb2Utr)}</div>` : ''}` : '—'}
+            </td>
+            <td class="num" style="font-weight:800;color:#1d4ed8;">${window.formatINR(sub)}</td>
+            <td style="min-width:140px;">
+              <span class="badge ${statusCls}">${window.esc(c.portalStatus || c.stage)}</span>
+              ${c.installDate ? `<div style="font-size:10px;font-weight:700;color:var(--green-800);margin-top:2px;">✓ ${window.esc(p['Solar Plant Installation Date'] || c.installDate)}</div>` : ''}
+              ${c.inspectionStatus ? `<div style="font-size:10px;color:#0f5132;">Insp: ${window.esc(c.inspectionStatus)}</div>` : ''}
+            </td>
+            <td class="num" style="min-width:105px;">
+              <div style="color:var(--green-800);font-weight:800;">${window.formatINR(rec)}</div>
+              <div style="font-size:10.5px;color:${bal > 0 ? '#b45309' : 'var(--text-soft)'};font-weight:700;">${cv > 0 ? 'Bal: ' + window.formatINR(bal) : 'No Quote'}</div>
             </td>
             <td style="white-space:nowrap;">
-              <button class="btn btn-xs btn-soft-green" onclick="window.__AE.openPaymentModal('${c.id}')">+ Pay</button>
-              <button class="btn btn-xs btn-outline" onclick="window.__AE.openQrPayModal(${bal || 0}, '${window.esc(c.name)} - Solar')">QR</button>
+              <div style="display:flex;flex-direction:column;gap:4px;">
+                <button class="btn btn-xs btn-soft-green" onclick="window.__AE.openPaymentModal('${c.id}')">+ Pay</button>
+                <div style="display:flex;gap:4px;">
+                  <button class="btn btn-xs btn-outline" onclick="window.__AE.openQrPayModal(${bal || 0}, '${window.esc(c.name)} - Solar')">QR</button>
+                  <button class="btn btn-xs btn-soft-blue" onclick="window.__AE.viewCustomerDetail('${c.id}')">👁</button>
+                </div>
+              </div>
             </td>
           </tr>`;
         }).join('')}</tbody>
@@ -1802,22 +2010,47 @@
         <div class="kpi-card"><div class="kpi-icon-tile blue">${NAV_ICONS.products}</div><div class="kpi-body"><div class="kpi-label">${t('dash.stageSubsidy')}</div><div class="kpi-value">${m.stageCounts['Subsidy Stage']}</div></div></div>
         <div class="kpi-card"><div class="kpi-icon-tile teal">${NAV_ICONS.customer}</div><div class="kpi-body"><div class="kpi-label">Total Sites</div><div class="kpi-value">${state.customers.length}</div></div></div>
       </section>
-      <div class="table-card"><div class="table-wrap"><table class="data-table">
-        <thead><tr><th>Site ID</th><th>Customer</th><th>Capacity</th><th>Assigned Staff</th><th>Stage</th><th>Net Meter</th><th>Remarks</th></tr></thead>
+      <div class="table-card"><div class="table-wrap"><table class="data-table customer-table-wide">
+        <thead><tr><th>Site ID</th><th>Consumer &amp; App No.</th><th>System Type</th><th>Portal / Install Date</th><th>Module / DCR / Inverter</th><th>Inspection &amp; Net Meter</th><th>Bank &amp; 1st/2nd Amt</th><th class="num">Subsidy (₹)</th><th>Stage</th></tr></thead>
         <tbody>${state.customers.map(c => {
+          const p = c.portal || {};
           const inst = state.installations.find(i => i.customerId === c.id) || { id: 'INS-' + c.sr, stage: c.stage, assignedTo: 'Anurag Pandey', netMeterDone: false, remarks: '' };
+          const bankLbl = getConsumerBankLabel(c);
+          const serials = c.moduleSerial ? c.moduleSerial.split(',').filter(s => s.trim()).length : 0;
+          const statusCls = /subsidy/i.test(c.portalStatus || '') ? 'badge-blue' : (/agreement/i.test(c.portalStatus || '') ? 'badge-amber' : 'badge-green');
           return `<tr>
             <td><strong>${inst.id}</strong></td>
-            <td><strong>${window.esc(c.name)}</strong><div style="font-size:11px;color:var(--text-muted);">${window.esc(c.address)}</div></td>
-            <td><span class="badge badge-green">${c.capacityKw} kWp</span></td>
-            <td>${window.esc(inst.assignedTo)}</td>
+            <td style="min-width:170px;"><strong>${window.esc(c.name)}</strong><div style="font-size:10.5px;color:var(--green-800);font-weight:700;">${window.esc(c.appNo || '')}</div><div style="font-size:10.5px;color:var(--text-muted);">${window.esc(c.district || c.address)}</div></td>
+            <td style="min-width:115px;">
+              <span class="badge badge-green" style="margin-bottom:3px;display:inline-flex;">${c.capacityKw} kWp</span><br>
+              <select class="form-control" style="padding:3px 5px;font-size:11px;font-weight:700;" onchange="window.__AE.updateCustomerSystemType('${c.id}', this.value)">
+                ${['ON-GRID', 'OFF-GRID', 'HYBRID'].map(tp => `<option value="${tp}" ${(c.systemType || 'ON-GRID') === tp ? 'selected' : ''}>${tp}</option>`).join('')}
+              </select>
+            </td>
+            <td style="min-width:140px;">
+              <span class="badge ${statusCls}">${window.esc(c.portalStatus || c.stage)}</span>
+              ${c.installDate ? `<div style="font-size:10.5px;font-weight:700;color:var(--green-800);margin-top:2px;">✓ ${window.esc(p['Solar Plant Installation Date'] || c.installDate)}</div>` : `<div style="font-size:10px;color:#94a3b8;margin-top:2px;">Pending Install</div>`}
+            </td>
+            <td style="min-width:170px;">
+              ${c.moduleMake ? `<div style="font-size:10.5px;font-weight:700;">${window.esc(c.moduleMake.slice(0, 34))}${c.moduleMake.length > 34 ? '…' : ''}</div>` : `<div style="font-size:10px;color:#94a3b8;">Module Pending</div>`}
+              ${serials > 0 ? `<div style="font-size:10px;color:#1e40af;">DCR/SN: <b>${serials} Panels</b></div>` : ''}
+              ${c.inverterMake ? `<div style="font-size:10px;color:#475569;">Inv: ${window.esc(c.inverterMake)} (${window.esc(c.inverterCapKw || '')}kW)</div>` : ''}
+            </td>
+            <td style="min-width:125px;">
+              ${c.inspectionStatus ? `<span class="badge badge-green">Insp: ${window.esc(c.inspectionStatus)}</span><div style="font-size:10px;color:#475569;margin-top:2px;">${window.esc(p['Inspection Date'] || c.inspectionDate || '')}</div>` : `<span class="badge badge-gray">${inst.netMeterDone ? '✓ Done' : 'Pending'}</span>`}
+            </td>
+            <td style="min-width:145px;">
+              ${bankLbl ? `<div style="font-size:10.5px;font-weight:700;">🏦 ${window.esc(bankLbl)}</div>` : ''}
+              ${c.disb1Amount ? `<div style="font-size:10.5px;color:#0b5d1e;">T1: <b>${window.formatINR(c.disb1Amount)}</b></div>` : ''}
+              ${c.disb2Amount ? `<div style="font-size:10.5px;color:#1d4ed8;">T2: <b>${window.formatINR(c.disb2Amount)}</b></div>` : ''}
+              ${!bankLbl && !c.disb1Amount && !c.disb2Amount ? '<span style="color:#94a3b8;">—</span>' : ''}
+            </td>
+            <td class="num" style="font-weight:800;color:#1d4ed8;">${window.formatINR(c.subsidyAmount || window.getPMSubsidy(c.capacityKw))}</td>
             <td>
-              <select class="form-control" style="padding:4px 6px;font-size:11.5px;" onchange="window.__AE.updateCustomerStage('${c.id}', this.value)">
+              <select class="form-control" style="padding:3px 5px;font-size:11px;min-width:110px;" onchange="window.__AE.updateCustomerStage('${c.id}', this.value)">
                 ${['Installation', 'Agreement', 'Subsidy Stage'].map(st => `<option value="${st}" ${c.stage === st ? 'selected' : ''}>${st}</option>`).join('')}
               </select>
             </td>
-            <td><span class="badge ${inst.netMeterDone ? 'badge-green' : 'badge-gray'}">${inst.netMeterDone ? '✓ Done' : 'Pending'}</span></td>
-            <td style="font-size:11.5px;color:var(--text-muted);">${window.esc(inst.remarks)}</td>
           </tr>`;
         }).join('')}</tbody>
       </table></div></div>`;
@@ -2064,16 +2297,15 @@
 
       <div class="alert-banner success">
         <div>
-          <strong>Bring your 48 real clients in 10 seconds:</strong><br/>
-          1) Download CSV from your old Netlify site (<strong>Master Excel</strong>) or PM Surya Ghar Vendor Portal.<br/>
-          2) Upload it below — our smart cleaner auto-fixes typos (<code>SMTKIARN</code> → <code>Smt. Kiran</code>, <code>Bank Lone</code> → <code>Bank Loan</code>), deduplicates receipt IDs, detects Bank Names, and flags incomplete phone numbers!
+          <strong>✓ ${state.customers.length} PM Surya Ghar Consumers Loaded (All 66 Excel Columns Preserved):</strong><br/>
+          First/Second Disbursal Amount, Bank Name, UTR, Installation Status, Module Serials (DCR), Inverter, Inspection &amp; Subsidy Amount are live below. Upload a newer Vendor Portal CSV anytime to refresh all records.
         </div>
       </div>
       <div class="grid-2">
         <div class="card">
           <div class="card-head-green"><h3>⬇ Export Data</h3></div>
           <div class="card-body" style="display:flex;flex-direction:column;gap:10px;">
-            <button class="btn btn-primary" onclick="window.__AE.exportCustomersCsv()">📊 ${t('excel.downloadTemplate')}</button>
+            <button class="btn btn-primary" onclick="window.__AE.exportCustomersCsv()">📊 Export Full 66-Col Excel CSV</button>
             <button class="btn btn-soft-green" onclick="window.__AE.downloadBackupJson()">💾 ${t('settings.backupJson')}</button>
           </div>
         </div>
@@ -2104,7 +2336,8 @@
               <td>${window.isValidPhone(r.phone) ? '<span class="badge badge-green">Ready</span>' : '<span class="badge badge-amber">Needs 10-digit phone</span>'}</td>
             </tr>`).join('')}</tbody>
           </table></div>
-        </div>` : ''}`;
+        </div>` : ''}
+      ${renderMasterExcelConsumerTable('excel')}`;
   }
 
   // ==================== VIEW 16: WHATSAPP & CALLING HUB ====================
@@ -2553,7 +2786,8 @@
     });
     const disc = Math.max(0, Math.round(Number(quoteDraftDiscount) || 0));
     const grand = Math.max(0, sumTotal - disc);
-    const subsidy = window.getPMSubsidy(quoteDraftKw);
+    const selCust = state.customers.find(x => x.id === quoteDraftCustomerId);
+    const subsidy = (selCust && Number(selCust.subsidyAmount) > 0) ? Number(selCust.subsidyAmount) : window.getPMSubsidy(quoteDraftKw);
     const half = Math.round(sumGst / 2);
     document.getElementById('qs_taxable').textContent = window.formatINR(sumTaxable);
     document.getElementById('qs_gst').textContent = `${window.formatINR(sumGst)} (${window.formatINR(half)}+${window.formatINR(sumGst - half)})`;
@@ -3225,11 +3459,47 @@
     autofillQuoteCustomer(id) {
       const c = state.customers.find(x => x.id === id);
       if (!c) return;
+      const p = c.portal || {};
       quoteDraftCustomerId = c.id;
       quoteDraftKw = Number(c.capacityKw) || 2;
-      quoteDraftType = c.systemType || 'HYBRID';
-      quoteDraftItems = window.buildDefaultQuoteItems(quoteDraftKw, quoteDraftType, quoteDraftPanelWatt);
+      quoteDraftType = c.systemType || 'ON-GRID';
+      const modWp = Math.round(parseFloat(p['Module Capacity (WP)']) || 0);
+      if (modWp >= 400) quoteDraftPanelWatt = modWp;
+      const modQty = Math.round(parseFloat(p['Module Quantity']) || 0);
+      const items = window.buildDefaultQuoteItems(quoteDraftKw, quoteDraftType, quoteDraftPanelWatt, modQty || undefined);
+      if (c.moduleMake) items[0].make = c.moduleMake.split('(')[0].trim();
+      if (modQty > 0) items[0].qty = modQty;
+      if (c.moduleSerial) items[0].dcrCode = c.moduleSerial;
+      if (c.inverterMake) items[1].make = c.inverterMake;
+      if (c.inverterCapKw) items[1].spec = `${parseFloat(c.inverterCapKw) || quoteDraftKw} kW ${quoteDraftType} Solar Inverter`;
+      const invQty = Math.round(parseFloat(p['Inverter Quantity']) || 0);
+      if (invQty > 0) items[1].qty = invQty;
+      if (quoteDraftType === 'ON-GRID') items[2].total = 0;
+      quoteDraftItems = items;
       render();
+    },
+    startQuoteForCustomer(id) {
+      editingQuoteId = null;
+      quoteFormOpen = true;
+      currentTab = 'quotation';
+      this.autofillQuoteCustomer(id);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      toast('Loaded consumer Excel details into Quotation Builder!');
+    },
+    setMasterSearch(v) {
+      masterSearch = v;
+      render();
+      const inp = document.querySelector('.master-search-input');
+      if (inp) { inp.focus(); inp.setSelectionRange(v.length, v.length); }
+    },
+    setMasterFilter(v) { masterFilter = v; render(); },
+    updateCustomerSystemType(id, tp) {
+      const c = state.customers.find(x => x.id === id);
+      if (!c) return;
+      c.systemType = tp;
+      saveState();
+      render();
+      toast(`${c.name} updated to ${tp}`);
     },
     applyQuotePreset() {
       quoteDraftType = document.getElementById('qf_type')?.value || quoteDraftType;
