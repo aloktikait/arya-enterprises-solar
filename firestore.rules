@@ -1,0 +1,98 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   Collection /workspaces/{ownerId} (document ID == Firebase Auth UID):
+//     - ownerId: string (required, immutable, must equal request.auth.uid and path ownerId, 1..128 chars)
+//     - ownerEmail: string (optional, valid email <= 200 chars; must match verified token email when set or changed)
+//     - payloadJson: string (required, single-line serialized JSON object "{...}", 2..700000 chars)
+//     - updatedAt: string (required, valid ISO-8601 UTC timestamp string, 20..30 chars)
+//     - recordCount: int (optional, 0..100000)
+//
+// Access Matrix:
+//   /workspaces/{ownerId}:
+//     - get:    owner only (null-safe so first-time users see non-existent doc cleanly)
+//     - list:   denied (least privilege; client reads only /workspaces/{auth.uid})
+//     - create: owner only with valid schema, ownerId == request.auth.uid, verified ownerEmail if present
+//     - update: owner only with valid schema, immutable ownerId, ownerEmail unchanged or matching verified token email
+//     - delete: owner only (null-safe)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() <= 200
+        && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$");
+    }
+
+    function isValidIsoUtc(val) {
+      return val is string
+        && val.size() >= 20
+        && val.size() <= 30
+        && val.matches("^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])T([01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d([.]\\d{1,3})?Z$");
+    }
+
+    function isOwnerEmailSafeOnUpdate() {
+      return !('ownerEmail' in request.resource.data.diff(resource.data).affectedKeys())
+        || (('ownerEmail' in request.resource.data)
+          && request.auth.token.email_verified == true
+          && request.resource.data.ownerEmail == request.auth.token.email);
+    }
+
+    function isValidWorkspace(data) {
+      return hasRequiredFields(['ownerId', 'payloadJson', 'updatedAt'])
+        && hasOnlyAllowedFields(['ownerId', 'ownerEmail', 'payloadJson', 'updatedAt', 'recordCount'])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && (!('ownerEmail' in data) || isValidEmail(data.ownerEmail))
+        && data.payloadJson is string
+        && data.payloadJson.size() >= 2
+        && data.payloadJson.size() <= 700000
+        && data.payloadJson.matches("^\\{.*\\}$")
+        && isValidIsoUtc(data.updatedAt)
+        && (!('recordCount' in data) || (data.recordCount is int && data.recordCount >= 0 && data.recordCount <= 100000));
+    }
+
+    match /workspaces/{ownerId} {
+      allow get: if isOwner(ownerId) && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list: if false;
+      allow create: if isOwner(ownerId)
+        && request.resource.data.ownerId == ownerId
+        && request.resource.data.ownerId == request.auth.uid
+        && (!('ownerEmail' in request.resource.data) || (request.auth.token.email_verified == true && request.resource.data.ownerEmail == request.auth.token.email))
+        && isValidWorkspace(request.resource.data);
+      allow update: if isOwner(ownerId)
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isOwnerEmailSafeOnUpdate()
+        && isValidWorkspace(request.resource.data);
+      allow delete: if isOwner(ownerId) && (resource == null || resource.data.ownerId == request.auth.uid);
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

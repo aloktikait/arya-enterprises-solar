@@ -1,0 +1,13 @@
+{
+  "name": "arya-enterprises-solar",
+  "version": "2.0.0",
+  "description": "ARYA ENTERPRISES - Solar Management System (PM Surya Ghar RTS, Bank Disbursal Tracker, UPI QR Payments, GST Billing & Cloud Sync)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode-generator": "^1.4.4"
+  }
+}

@@ -1,0 +1,2627 @@
+/* ARYA ENTERPRISES — Complete Solar Management System Application */
+(function () {
+  'use strict';
+
+  const LOGO_SVG = `
+    <svg class="brand-logo-svg" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" aria-label="Arya Enterprises Logo">
+      <defs>
+        <linearGradient id="aeGreen" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#22c55e"/>
+          <stop offset="100%" stop-color="#0b5d1e"/>
+        </linearGradient>
+        <linearGradient id="aeBlue" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#1d6ef5"/>
+          <stop offset="100%" stop-color="#0a2d6e"/>
+        </linearGradient>
+      </defs>
+      <!-- Sun rays -->
+      <circle cx="52" cy="27" r="11" fill="#facc15"/>
+      <g stroke="#f59e0b" stroke-width="3" stroke-linecap="round">
+        <line x1="52" y1="7" x2="52" y2="12"/>
+        <line x1="34" y1="14" x2="38" y2="18"/>
+        <line x1="70" y1="14" x2="66" y2="18"/>
+        <line x1="27" y1="27" x2="33" y2="27"/>
+        <line x1="77" y1="27" x2="71" y2="27"/>
+      </g>
+      <!-- Curved green leaf swoosh -->
+      <path d="M12 68 C8 38, 30 22, 56 26 C34 32, 20 50, 26 76 C32 96, 62 104, 102 88 C74 114, 24 114, 12 68 Z" fill="url(#aeGreen)"/>
+      <!-- Stylized A -->
+      <path d="M22 92 L48 34 L63 34 L46 76 L58 76 L53 88 L40 88 L38 92 Z" fill="#0b5d1e"/>
+      <!-- Stylized E / Solar bars -->
+      <path d="M62 34 L98 34 L94 46 L74 46 L71 54 L90 54 L86 65 L67 65 L64 74 L92 74 L88 86 L51 86 Z" fill="url(#aeBlue)"/>
+      <!-- Mini solar grid accent -->
+      <path d="M64 60 L108 60 L102 90 L58 90 Z" fill="#1d4ed8" opacity="0.92" stroke="#ffffff" stroke-width="2"/>
+      <line x1="79" y1="60" x2="73" y2="90" stroke="#93c5fd" stroke-width="1.6"/>
+      <line x1="94" y1="60" x2="88" y2="90" stroke="#93c5fd" stroke-width="1.6"/>
+      <line x1="62" y1="70" x2="106" y2="70" stroke="#93c5fd" stroke-width="1.6"/>
+      <line x1="60" y1="80" x2="104" y2="80" stroke="#93c5fd" stroke-width="1.6"/>
+    </svg>`;
+
+  function defaultSealSvg(businessName, proprietor) {
+    const safeName = window.esc(businessName || 'ARYA ENTERPRISES');
+    const safeProp = window.esc(proprietor || 'Alok Kumar Pandey');
+    return `
+      <svg class="vendor-seal-img" viewBox="0 0 260 95" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Authorized Vendor Seal">
+        <rect x="6" y="6" width="248" height="83" rx="10" fill="#f3fbf5" stroke="#0b5d1e" stroke-width="2.5" stroke-dasharray="6 3"/>
+        <circle cx="48" cy="48" r="28" fill="none" stroke="#0b5d1e" stroke-width="2"/>
+        <circle cx="48" cy="48" r="23" fill="none" stroke="#16943a" stroke-width="1"/>
+        <text x="48" y="45" text-anchor="middle" font-size="9" font-weight="900" fill="#0b5d1e">AE</text>
+        <text x="48" y="56" text-anchor="middle" font-size="6.5" font-weight="700" fill="#0b5d1e">PRAYAGRAJ</text>
+        <text x="162" y="30" text-anchor="middle" font-size="11.5" font-weight="900" fill="#0b5d1e">${safeName}</text>
+        <text x="162" y="46" text-anchor="middle" font-size="9" font-weight="700" fill="#0b2e6e">PM Surya Ghar Registered Vendor</text>
+        <line x1="94" y1="62" x2="230" y2="62" stroke="#0b5d1e" stroke-width="1"/>
+        <text x="162" y="75" text-anchor="middle" font-size="9.5" font-weight="800" fill="#1f2937">Authorised Sign: ${safeProp}</text>
+      </svg>`;
+  }
+
+  // Crisp inline stroke icons for sidebar
+  const NAV_ICONS = {
+    dashboard: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-7h-6v7H4a1 1 0 0 1-1-1z"/></svg>',
+    customer: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    quotation: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>',
+    billing: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12"/><path d="M6 8h12"/><path d="M6 13h4a3 3 0 0 0 0-6"/><path d="M6 13l8 8"/></svg>',
+    advance: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
+    amount: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 10h6M9 14h6M12 7v10"/></svg>',
+    receipt: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+    products: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>',
+    inventory: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>',
+    installation: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+    expenses: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 18 13.5 8.5 8.5 13.5 1 6"/><polyline points="17 18 23 18 23 12"/></svg>',
+    reports: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>',
+    service: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>',
+    settings: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+    excel: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M8 13l4 6M12 13l-4 6M14 16h3"/></svg>',
+    whatsapp: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
+    agreement: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>',
+    logout: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>'
+  };
+
+  // App State
+  let state = loadState();
+  let currentTab = 'dashboard';
+  let sidebarDesktopCollapsed = false; // starts visible on desktop (matching screenshot model); hamburger toggles!
+  let sidebarMobileOpen = false;
+  let quoteFormOpen = true;
+  let chartFilter = 'ALL'; // ALL | MONTH | YEAR
+  let chartShowTotal = true;
+  let customerSearch = '';
+  let customerFilter = 'ALL';
+  let selectedReport = 'monthly_sales';
+  let agreementClientId = state.customers[0]?.id || '';
+  let waTemplateKey = 'quotation';
+  let importPreviewRows = null;
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(window.STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.customers)) {
+          return Object.assign(window.createSampleState(), parsed, {
+            business: Object.assign({}, window.DEFAULT_BUSINESS, parsed.business || {})
+          });
+        }
+      }
+    } catch (e) { /* fallback to sample */ }
+    return window.createSampleState();
+  }
+
+  let cloudSyncTimer = null;
+  function saveState() {
+    try {
+      localStorage.setItem(window.STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {
+      toast('Storage limit reached — please download a JSON backup.', 'warn');
+    }
+    if (window.__AE_CLOUD && window.__AE_CLOUD.getStatus().user) {
+      clearTimeout(cloudSyncTimer);
+      cloudSyncTimer = setTimeout(() => {
+        window.__AE_CLOUD.saveToCloud(state).catch(err => console.warn('Auto cloud sync skipped:', err));
+      }, 1500);
+    }
+  }
+
+  function t(path) {
+    const lang = state.lang === 'hi' ? 'hi' : 'en';
+    const parts = path.split('.');
+    let cur = window.I18N[lang];
+    for (const p of parts) {
+      cur = cur && cur[p];
+    }
+    return cur || path;
+  }
+
+  // ==================== RECONCILED FINANCIAL ENGINE ====================
+  function getCustomerReceived(customerId) {
+    return state.payments
+      .filter(p => p.customerId === customerId)
+      .reduce((s, p) => s + (Number(p.amount) || 0), 0);
+  }
+
+  function getCustomerQuote(customerId) {
+    const cust = state.customers.find(c => c.id === customerId);
+    const qs = state.quotations.filter(q => q.customerId === customerId);
+    if (qs.length > 0) return Number(qs[qs.length - 1].total) || 0;
+    return Number(cust?.quoteAmount) || 0;
+  }
+
+  function computeMetrics() {
+    const totalCustomers = state.customers.length;
+    const totalQuotations = state.quotations.length;
+    const quotedCustomerIds = new Set(state.quotations.map(q => q.customerId));
+
+    // Contract Value across customers (quote amount from customer record or latest quotation)
+    let totalQuotedValue = 0;
+    let totalDiscount = 0;
+    let totalContract = 0;
+    let pendingAmount = 0;
+    let paidClientsCount = 0;
+
+    state.customers.forEach(c => {
+      const cv = getCustomerQuote(c.id);
+      const disc = Number(c.discount) || 0;
+      const rec = getCustomerReceived(c.id);
+      if (rec > 0) paidClientsCount++;
+      if (quotedCustomerIds.has(c.id) || cv > 0) totalQuotedValue += cv;
+      totalDiscount += disc;
+      totalContract += cv;
+      pendingAmount += Math.max(0, cv - rec - disc);
+    });
+
+    // Actual collections strictly from payments table (NO discounts ever logged as bank transfer)
+    const totalReceived = state.payments.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    const invoicedTotal = state.invoices.reduce((s, inv) => s + (Number(inv.total) || 0), 0);
+    const totalExpenses = state.expenses.reduce((s, ex) => s + (Number(ex.amount) || 0), 0);
+
+    const collectionPct = totalContract > 0 ? Math.min(999, Math.round((totalReceived / totalContract) * 100)) : 0;
+
+    // System capacity buckets (counted across ALL customers & values!)
+    const buckets = {
+      '2k': { label: '2 kWp', clients: 0, value: 0, color: '#16a34a' },
+      '3k': { label: '3 kWp', clients: 0, value: 0, color: '#2563eb' },
+      '45k': { label: '4–5 kWp', clients: 0, value: 0, color: '#f59e0b' }
+    };
+    state.customers.forEach(c => {
+      const kw = Number(c.capacityKw) || 0;
+      const cv = getCustomerQuote(c.id);
+      const key = kw <= 2.4 ? '2k' : (kw <= 3.5 ? '3k' : '45k');
+      buckets[key].clients++;
+      buckets[key].value += cv;
+    });
+
+    // Installation status synced 1:1 with installations array
+    const stageCounts = { Installation: 0, Agreement: 0, 'Subsidy Stage': 0 };
+    state.customers.forEach(c => {
+      const inst = state.installations.find(i => i.customerId === c.id);
+      const st = inst ? inst.stage : (c.stage || 'Installation');
+      if (st === 'Agreement') stageCounts.Agreement++;
+      else if (st === 'Subsidy Stage') stageCounts['Subsidy Stage']++;
+      else stageCounts.Installation++;
+    });
+
+    // Date range
+    const allDates = [
+      ...state.customers.map(c => c.date),
+      ...state.payments.map(p => p.date)
+    ].filter(Boolean).sort();
+    const minDate = allDates[0] || '';
+    const maxDate = allDates[allDates.length - 1] || '';
+
+    // Monthly Sales vs Received buckets (exact sums — zero rounding drift!)
+    const monthMap = {};
+    const ensureM = ym => {
+      if (!monthMap[ym]) monthMap[ym] = { ym, sales: 0, received: 0 };
+    };
+    state.customers.forEach(c => {
+      if (!c.date) return;
+      const ym = c.date.slice(0, 7);
+      ensureM(ym);
+      monthMap[ym].sales += getCustomerQuote(c.id);
+    });
+    state.payments.forEach(p => {
+      if (!p.date) return;
+      const ym = p.date.slice(0, 7);
+      ensureM(ym);
+      monthMap[ym].received += Number(p.amount) || 0;
+    });
+    let monthly = Object.values(monthMap).sort((a, b) => a.ym.localeCompare(b.ym));
+    if (chartFilter === 'MONTH' && monthly.length > 0) {
+      monthly = monthly.slice(-1);
+    } else if (chartFilter === 'YEAR') {
+      monthly = monthly.slice(-12);
+    } else {
+      monthly = monthly.slice(-4);
+    }
+
+    // Low stock products
+    const lowStock = state.products.filter(p => Number(p.stock) <= Number(p.reorder || 0));
+
+    return {
+      totalCustomers, totalQuotations, unquotedCount: Math.max(0, totalCustomers - quotedCustomerIds.size),
+      quotedClientsCount: quotedCustomerIds.size, totalQuotedValue, totalContract,
+      totalReceived, paidClientsCount, collectionPct, pendingAmount, totalDiscount,
+      invoicedTotal, totalExpenses, buckets, stageCounts, minDate, maxDate, monthly, lowStock
+    };
+  }
+
+  function safeWaLink(phoneRaw, message) {
+    if (!window.isValidPhone(phoneRaw)) return null;
+    const digits = window.cleanPhoneDigits(phoneRaw);
+    return `https://wa.me/91${digits}?text=${encodeURIComponent(message || '')}`;
+  }
+
+  // ==================== TOAST & MODAL ====================
+  function toast(msg, kind = 'ok') {
+    const c = document.getElementById('toastContainer');
+    if (!c) return;
+    const el = document.createElement('div');
+    el.className = 'toast' + (kind === 'error' ? ' error' : kind === 'warn' ? ' warn' : '');
+    el.textContent = msg;
+    c.appendChild(el);
+    setTimeout(() => { el.remove(); }, 3400);
+  }
+
+  function openModal(title, bodyHtml, footerHtml, wideClass = '') {
+    const ov = document.getElementById('modalOverlay');
+    const box = document.getElementById('modalBox');
+    box.className = 'modal-box' + (wideClass ? ' ' + wideClass : '');
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalBody').innerHTML = bodyHtml;
+    document.getElementById('modalFooter').innerHTML = footerHtml || '';
+    ov.classList.add('open');
+  }
+
+  function closeModal() {
+    document.getElementById('modalOverlay').classList.remove('open');
+  }
+
+  // ==================== SIDEBAR TOGGLE (THREE LINES ☰) ====================
+  function toggleSidebar() {
+    if (window.innerWidth <= 900) {
+      sidebarMobileOpen = !sidebarMobileOpen;
+    } else {
+      sidebarDesktopCollapsed = !sidebarDesktopCollapsed;
+    }
+    applySidebarClasses();
+  }
+
+  function closeMobileSidebar() {
+    if (sidebarMobileOpen) {
+      sidebarMobileOpen = false;
+      applySidebarClasses();
+    }
+  }
+
+  function applySidebarClasses() {
+    const body = document.getElementById('appBody');
+    const backdrop = document.getElementById('sidebarBackdrop');
+    if (!body || !backdrop) return;
+    body.classList.toggle('sidebar-collapsed', sidebarDesktopCollapsed);
+    body.classList.toggle('sidebar-mobile-open', sidebarMobileOpen);
+    backdrop.classList.toggle('show', sidebarMobileOpen);
+  }
+
+  function navigate(tab) {
+    if (tab === 'logout') {
+      openModal(
+        state.lang === 'hi' ? 'स्क्रीन लॉक' : 'Screen Locked',
+        `<div style="text-align:center;padding:12px 0;">
+          <div style="font-size:38px;margin-bottom:8px;">🔒</div>
+          <p style="margin:0;font-weight:700;">${state.lang === 'hi' ? 'ARYA ENTERPRISES सत्र सुरक्षित रूप से लॉक है।' : 'ARYA ENTERPRISES session is locked.'}</p>
+          <p style="margin:6px 0 0;color:var(--text-muted);font-size:12.5px;">${state.lang === 'hi' ? 'जारी रखने के लिए अनलॉक पर क्लिक करें।' : 'Click Unlock to return to your workspace.'}</p>
+        </div>`,
+        `<button class="btn btn-primary" onclick="window.__AE.closeModal()">${state.lang === 'hi' ? 'अनलॉक करें' : 'Unlock Workspace'}</button>`,
+        'narrow'
+      );
+      return;
+    }
+    currentTab = tab;
+    closeMobileSidebar();
+    render();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // ==================== HEADER & SIDEBAR RENDER ====================
+  function renderChrome() {
+    const b = state.business;
+    const banner = document.getElementById('brandBanner');
+    banner.innerHTML = `
+      <div class="brand-banner-inner">
+        <div class="brand-logo-wrap" onclick="window.__AE.navigate('dashboard')" title="${window.esc(b.name)}">
+          ${LOGO_SVG}
+          <div class="brand-wordmark">
+            <span class="arya">ARYA</span>
+            <span class="enterprises">ENTERPRISES</span>
+            <span class="tagline">${t('brandTagline')}</span>
+          </div>
+        </div>
+        <div class="brand-divider"></div>
+        <div class="brand-center-title">
+          <span class="co-name">${window.esc(b.name)}</span>
+          <span class="sys-name">${t('brandSub')}</span>
+        </div>
+        <div class="brand-contact">
+          <div class="brand-contact-item"><span class="brand-contact-icon">☎</span><span>${window.esc(b.phone)}</span></div>
+          <div class="brand-contact-item"><span class="brand-contact-icon">✉</span><span>${window.esc(b.email)}</span></div>
+          <div class="brand-contact-item"><span class="brand-contact-icon">G</span><span>${window.esc(b.gstin)}</span></div>
+          <div class="brand-contact-item"><span class="brand-contact-icon">⌖</span><span>${window.esc(b.address)}</span></div>
+        </div>
+      </div>`;
+
+    const metrics = computeMetrics();
+    const initials = (b.proprietor || 'AK').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+
+    const navOrder = [
+      { id: 'dashboard' },
+      { id: 'customer', badge: metrics.totalCustomers },
+      { id: 'quotation', badge: metrics.totalQuotations },
+      { id: 'billing', badge: state.invoices.length || '' },
+      { id: 'advance' },
+      { id: 'amount' },
+      { id: 'receipt', badge: state.payments.length },
+      { id: 'products' },
+      { id: 'inventory', badge: metrics.lowStock.length ? `!${metrics.lowStock.length}` : '' },
+      { id: 'installation' },
+      { id: 'expenses' },
+      { id: 'reports' },
+      { id: 'service', badge: state.serviceTickets.filter(x => x.status !== 'Resolved').length || '' },
+      { id: 'settings' },
+      { divider: true },
+      { id: 'excel' },
+      { id: 'whatsapp' },
+      { id: 'agreement' },
+      { divider: true },
+      { id: 'logout' }
+    ];
+
+    const sb = document.getElementById('sidebar');
+    sb.innerHTML = `
+      <div class="sidebar-profile">
+        <button class="sidebar-close-btn" onclick="window.__AE.closeMobileSidebar()" aria-label="Close Menu">×</button>
+        <div class="sidebar-avatar">${window.esc(initials)}</div>
+        <div class="sidebar-name">${window.esc(b.proprietor)}</div>
+        <div class="sidebar-role-line">(${t('proprietor')})</div>
+        <div class="sidebar-status"><span class="status-dot"></span>${t('online')}</div>
+      </div>
+      <nav class="sidebar-nav" aria-label="Main Navigation">
+        ${navOrder.map(item => {
+          if (item.divider) return '<div class="nav-divider"></div>';
+          const active = currentTab === item.id ? ' active' : '';
+          const badge = item.badge ? `<span class="nav-badge">${item.badge}</span>` : '';
+          return `<button class="nav-item${active}" onclick="window.__AE.navigate('${item.id}')">
+            <span class="nav-icon">${NAV_ICONS[item.id] || ''}</span>
+            <span>${t('nav.' + item.id)}</span>
+            ${badge}
+          </button>`;
+        }).join('')}
+      </nav>`;
+
+    applySidebarClasses();
+  }
+
+  function renderTopbar(titleText, iconKey, extraRightHtml = '') {
+    const m = computeMetrics();
+    const roleOptions = ['ADMIN', 'MANAGER', 'ACCOUNTANT', 'INSTALLATION_STAFF'].map(r =>
+      `<option value="${r}" ${state.role === r ? 'selected' : ''}>${t('roles.' + r)}</option>`
+    ).join('');
+
+    const cloudSt = window.__AE_CLOUD ? window.__AE_CLOUD.getStatus() : { ready: false, user: null };
+    const cloudBtn = cloudSt.user
+      ? `<button class="cloud-pill synced" onclick="window.__AE.openCloudModal()" title="Cloud Synced">☁ ${window.esc((cloudSt.user.email || 'Synced').split('@')[0])}</button>`
+      : `<button class="cloud-pill" onclick="window.__AE.cloudSignIn()" title="Save & access from any mobile/laptop">☁ ${state.lang === 'hi' ? 'क्लाउड सेव' : 'Cloud Sync'}</button>`;
+
+    return `
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="hamburger-btn" id="hamburgerMenuBtn" onclick="window.__AE.toggleSidebar()" title="${t('menuToggle')}" aria-label="${t('menuToggle')}">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+              <line x1="3" y1="6" x2="21" y2="6"/>
+              <line x1="3" y1="12" x2="21" y2="12"/>
+              <line x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+          </button>
+          <div class="page-title-group">
+            <span class="page-title-icon">${NAV_ICONS[iconKey] || ''}</span>
+            <h1 class="page-title">${window.esc(titleText)}</h1>
+            <span class="live-pill"><span class="status-dot"></span>${t('liveDb')} (${m.totalCustomers} ${t('clients')})</span>
+            ${state.isSampleData ? `<span class="sample-pill" onclick="window.__AE.navigate('excel')">★ ${t('sampleBadge')}</span>` : ''}
+          </div>
+        </div>
+        <div class="topbar-right">
+          ${extraRightHtml}
+          ${cloudBtn}
+          <select class="role-select" aria-label="Role Switcher" onchange="window.__AE.setRole(this.value)">${roleOptions}</select>
+          <button class="lang-toggle" onclick="window.__AE.toggleLang()">🌐 ${t('langSwitch')}</button>
+        </div>
+      </header>`;
+  }
+
+  // ==================== CHARTS (EXACT MATHEMATICAL SCALING) ====================
+  function buildBarChartSvg(metrics) {
+    const data = metrics.monthly.map(m => ({
+      label: formatMonthShort(m.ym),
+      sales: m.sales / 100000,
+      received: m.received / 100000
+    }));
+    if (chartShowTotal && data.length > 0) {
+      data.push({
+        label: t('total'),
+        sales: data.reduce((s, d) => s + d.sales, 0),
+        received: data.reduce((s, d) => s + d.received, 0),
+        isTotal: true
+      });
+    }
+    if (data.length === 0) {
+      return `<div class="empty-state"><p>No sales data in selected period.</p></div>`;
+    }
+
+    const rawMax = Math.max(5, ...data.flatMap(d => [d.sales, d.received]));
+    const step = rawMax <= 10 ? 2 : rawMax <= 25 ? 5 : rawMax <= 50 ? 10 : rawMax <= 100 ? 20 : 25;
+    const maxTick = Math.ceil((rawMax * 1.15) / step) * step;
+
+    const W = 430, H = 204;
+    const padL = 42, padR = 14, padT = 22, padB = 30;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+    const baseY = padT + plotH;
+
+    const yFor = val => baseY - (Math.max(0, val) / maxTick) * plotH;
+
+    let grid = '';
+    for (let v = 0; v <= maxTick; v += step) {
+      const y = yFor(v);
+      grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="${v === 0 ? '#b7c8bd' : '#e6eee8'}" stroke-width="1" ${v > 0 ? 'stroke-dasharray="3 3"' : ''}/>`;
+      grid += `<text x="${padL - 7}" y="${y + 4}" text-anchor="end" font-size="10.5" font-weight="700" fill="#55685d">${v}L</text>`;
+    }
+
+    const slotW = plotW / data.length;
+    const barW = Math.min(26, Math.max(12, slotW * 0.28));
+    const gap = 5;
+
+    let bars = '';
+    data.forEach((d, i) => {
+      const cx = padL + slotW * i + slotW / 2;
+      const sx = cx - barW - gap / 2;
+      const rx = cx + gap / 2;
+
+      const sH = Math.max(0, baseY - yFor(d.sales));
+      const rH = Math.max(0, baseY - yFor(d.received));
+      const sY = baseY - sH;
+      const rY = baseY - rH;
+
+      if (d.isTotal) {
+        bars += `<line x1="${padL + slotW * i}" y1="${padT}" x2="${padL + slotW * i}" y2="${baseY}" stroke="#cbd8cf" stroke-dasharray="4 3"/>`;
+      }
+
+      bars += `
+        <rect x="${sx}" y="${sY}" width="${barW}" height="${sH}" rx="4" fill="#16a34a">
+          <title>${d.label} Sales: ${d.sales.toFixed(2)}L</title>
+        </rect>
+        <text x="${sx + barW / 2}" y="${sY - 5}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#0b5d1e">${d.sales.toFixed(1)}L</text>
+
+        <rect x="${rx}" y="${rY}" width="${barW}" height="${rH}" rx="4" fill="#2563eb">
+          <title>${d.label} Received: ${d.received.toFixed(2)}L</title>
+        </rect>
+        <text x="${rx + barW / 2}" y="${rY - 5}" text-anchor="middle" font-size="9.5" font-weight="800" fill="#1d4ed8">${d.received.toFixed(1)}L</text>
+
+        <text x="${cx}" y="${baseY + 18}" text-anchor="middle" font-size="11" font-weight="${d.isTotal ? '900' : '700'}" fill="${d.isTotal ? '#0b5d1e' : '#253b2e'}">${window.esc(d.label)}</text>`;
+    });
+
+    return `
+      <svg class="bar-chart-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sales Overview Bar Chart">
+        ${grid}
+        ${bars}
+      </svg>`;
+  }
+
+  function buildDonutSvg(segments, centerTop, centerBottom) {
+    const total = segments.reduce((s, x) => s + Math.max(0, x.value), 0);
+    const R = 54, C = 2 * Math.PI * R;
+    let offset = 0;
+    let circles = `<circle cx="73" cy="73" r="${R}" fill="none" stroke="#ebf2ee" stroke-width="20"/>`;
+    if (total > 0) {
+      segments.forEach(seg => {
+        if (seg.value <= 0) return;
+        const frac = seg.value / total;
+        const dash = frac * C;
+        circles += `<circle cx="73" cy="73" r="${R}" fill="none" stroke="${seg.color}" stroke-width="20"
+          stroke-dasharray="${dash.toFixed(2)} ${C.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}"
+          transform="rotate(-90 73 73)"/>`;
+        offset += dash;
+      });
+    }
+    return `
+      <div class="donut-svg-box">
+        <svg viewBox="0 0 146 146" width="146" height="146">
+          ${circles}
+        </svg>
+        <div class="donut-center">
+          <div class="dc-val">${window.esc(centerTop)}</div>
+          <div class="dc-lbl">${window.esc(centerBottom)}</div>
+        </div>
+      </div>`;
+  }
+
+  function formatMonthShort(ym) {
+    const [y, m] = String(ym).split('-');
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return `${months[parseInt(m, 10) - 1] || m} ${String(y).slice(2)}`;
+  }
+
+  // ==================== VIEW 1: DASHBOARD (EXACT MODEL STYLE) ====================
+  function renderDashboard() {
+    const m = computeMetrics();
+    const dateChip = m.minDate
+      ? `<span class="date-chip">📅 ${window.formatDisplayDate(m.minDate)} → ${window.formatDisplayDate(m.maxDate)}</span>`
+      : '';
+
+    const quickNavBar = `
+      <button class="btn btn-sm btn-primary" onclick="window.__AE.navigate('amount')">${t('dash.amountMgmt')}</button>
+      <button class="btn btn-sm btn-soft-green" onclick="window.__AE.openQrPayModal()">💳 ${state.lang === 'hi' ? 'ऑनलाइन QR' : 'QR Pay'}</button>
+      <button class="btn btn-sm btn-soft-green" onclick="window.__AE.navigate('excel')">📊 ${t('dash.masterExcel')} (${m.totalCustomers})</button>
+      <button class="btn btn-sm btn-soft-purple" onclick="window.__AE.navigate('agreement')">📄 ${t('dash.agreement')}</button>
+      <button class="btn btn-sm btn-soft-blue" onclick="window.__AE.navigate('whatsapp')">💬 ${t('dash.whatsapp')}</button>
+      ${dateChip}`;
+
+    // System wise donut segments
+    const sysArr = Object.values(m.buckets);
+    const sysTotalVal = sysArr.reduce((s, b) => s + b.value, 0);
+
+    // Installation status donut
+    const instTotal = m.totalCustomers || 1;
+    const instSegs = [
+      { label: t('dash.stageSurvey'), value: m.stageCounts.Installation, color: '#16a34a' },
+      { label: t('dash.stageAgreement'), value: m.stageCounts.Agreement, color: '#f59e0b' },
+      { label: t('dash.stageSubsidy'), value: m.stageCounts['Subsidy Stage'], color: '#2563eb' }
+    ];
+    const quotePct = Math.round((m.quotedClientsCount / instTotal) * 100);
+
+    // Recent activities (strictly sorted by date desc, clean Title Case)
+    const acts = [];
+    state.customers.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 2).forEach(c => {
+      acts.push({ icon: '👤', cls: 'blue', title: state.lang === 'hi' ? 'ग्राहक जुड़ा' : 'Customer Added', date: window.formatDisplayDate(c.date), desc: `${c.name} (${c.capacityKw} kWp)`, tab: 'customer' });
+    });
+    state.payments.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 2).forEach(p => {
+      const cust = state.customers.find(c => c.id === p.customerId);
+      acts.push({ icon: '₹', cls: 'green', title: state.lang === 'hi' ? 'भुगतान प्राप्त' : 'Payment Received', date: window.formatDisplayDate(p.date), desc: `${window.formatINR(p.amount)} · ${cust ? cust.name : p.customerId}`, tab: 'receipt' });
+    });
+    state.quotations.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 1).forEach(q => {
+      const cust = state.customers.find(c => c.id === q.customerId);
+      acts.push({ icon: '📄', cls: 'teal', title: state.lang === 'hi' ? 'कोटेशन जारी' : 'Quotation Value', date: window.formatDisplayDate(q.date), desc: `${cust ? cust.name : q.customerId} · ${window.formatINR(q.total)}`, tab: 'quotation' });
+    });
+
+    // Sparkline points for mobile preview
+    const sparkVals = m.monthly.map(x => x.received);
+    const sMax = Math.max(1, ...sparkVals);
+    const sPts = sparkVals.length > 1
+      ? sparkVals.map((v, i) => `${(i / (sparkVals.length - 1)) * 180 + 10},${52 - (v / sMax) * 40}`).join(' ')
+      : '10,40 190,18';
+
+    return `
+      ${renderTopbar(t('nav.dashboard'), 'dashboard', quickNavBar)}
+
+      <!-- 5 KPI Summary Cards (Exact Original Model, Reconciled Math) -->
+      <section class="kpi-grid">
+        <div class="kpi-card" onclick="window.__AE.navigate('customer')">
+          <div class="kpi-icon-tile green">${NAV_ICONS.customer}</div>
+          <div class="kpi-body">
+            <div class="kpi-label">${t('dash.totalCustomers')}</div>
+            <div class="kpi-value">${m.totalCustomers}</div>
+            <div class="kpi-sub green">↑ ${t('dash.liveFeed')}</div>
+          </div>
+        </div>
+        <div class="kpi-card" onclick="window.__AE.navigate('quotation')">
+          <div class="kpi-icon-tile blue">${NAV_ICONS.quotation}</div>
+          <div class="kpi-body">
+            <div class="kpi-label">${t('dash.totalQuotations')}</div>
+            <div class="kpi-value">${m.totalQuotations}</div>
+            <div class="kpi-sub blue">${m.unquotedCount} ${t('dash.pendingSuffix')}</div>
+          </div>
+        </div>
+        <div class="kpi-card" onclick="window.__AE.navigate('quotation')">
+          <div class="kpi-icon-tile emerald">${NAV_ICONS.billing}</div>
+          <div class="kpi-body">
+            <div class="kpi-label">${t('dash.totalSales')}</div>
+            <div class="kpi-value">${window.formatINR(m.totalContract)}</div>
+            <div class="kpi-sub green">↑ ${m.totalCustomers} ${t('clients')} (${m.quotedClientsCount} ${t('dash.quoted')})</div>
+          </div>
+        </div>
+        <div class="kpi-card" onclick="window.__AE.navigate('advance')">
+          <div class="kpi-icon-tile amber">${NAV_ICONS.advance}</div>
+          <div class="kpi-body">
+            <div class="kpi-label">${t('dash.advanceReceived')}</div>
+            <div class="kpi-value">${window.formatINR(m.totalReceived)}</div>
+            <div class="kpi-sub amber">↑ ${m.paidClientsCount} ${t('dash.paidSuffix')} (${m.collectionPct}%)</div>
+          </div>
+        </div>
+        <div class="kpi-card" onclick="window.__AE.navigate('customer')">
+          <div class="kpi-icon-tile purple">${NAV_ICONS.service}</div>
+          <div class="kpi-body">
+            <div class="kpi-label">${t('dash.pendingAmount')}</div>
+            <div class="kpi-value">${window.formatINR(m.pendingAmount)}</div>
+            <div class="kpi-sub purple">${t('dash.discountPrefix')}: ${window.formatINR(m.totalDiscount)}</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Main Model Grid: Left Analytics + Right Mobile Preview Phone Frame -->
+      <section class="dash-main-grid">
+        <div class="dash-left-stack">
+          <div class="dash-row-top">
+            <!-- Sales Overview -->
+            <div class="card">
+              <div class="card-head-green">
+                <h3>📊 ${t('dash.salesOverview')}</h3>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <button class="view-all-link" onclick="window.__AE.toggleChartTotal()">${chartShowTotal ? t('dash.monthlyOnly') : t('dash.showTotal')}</button>
+                  <select class="chart-filter-select" onchange="window.__AE.setChartFilter(this.value)">
+                    <option value="ALL" ${chartFilter === 'ALL' ? 'selected' : ''}>${t('allData')}</option>
+                    <option value="MONTH" ${chartFilter === 'MONTH' ? 'selected' : ''}>${t('thisMonth')}</option>
+                    <option value="YEAR" ${chartFilter === 'YEAR' ? 'selected' : ''}>${t('thisYear')}</option>
+                  </select>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="chart-legend">
+                  <span><span class="legend-dot" style="background:#16a34a;"></span>${t('dash.salesQuoteLegend')}</span>
+                  <span><span class="legend-dot" style="background:#2563eb;"></span>${t('dash.receivedLegend')}</span>
+                </div>
+                ${buildBarChartSvg(m)}
+                <div class="bar-note">✓ ${state.lang === 'hi' ? 'सटीक अनुपात स्केल (बिना विकृति)' : 'Exact proportional Y-axis scale · Reconciled totals'}</div>
+              </div>
+            </div>
+
+            <!-- Solar System Wise Sales (Fixed Unclipped Legend!) -->
+            <div class="card">
+              <div class="card-head-green">
+                <h3>☀ ${t('dash.systemWiseSales')}</h3>
+              </div>
+              <div class="card-body">
+                <div class="donut-wrap">
+                  ${buildDonutSvg(sysArr, window.formatLakhs(sysTotalVal), t('total'))}
+                  <div class="donut-legend-list">
+                    ${sysArr.map(b => {
+                      const pct = sysTotalVal > 0 ? Math.round((b.value / sysTotalVal) * 100) : 0;
+                      return `<div class="donut-legend-row">
+                        <div class="donut-legend-left">
+                          <span class="legend-dot" style="background:${b.color};margin:0;flex-shrink:0;"></span>
+                          <span class="donut-legend-name">${b.label}</span>
+                          <span class="donut-legend-count">(${b.clients} ${t('clients')})</span>
+                        </div>
+                        <span class="donut-legend-val">${pct}%</span>
+                      </div>`;
+                    }).join('')}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Recent Activities (Fixed Header Gap & Spacing!) -->
+            <div class="card">
+              <div class="card-head-green">
+                <h3>🔔 ${t('dash.recentActivities')}</h3>
+                <button class="view-all-link" onclick="window.__AE.navigate('customer')">${t('viewAll')}</button>
+              </div>
+              <div class="card-body">
+                <div class="activity-list">
+                  ${acts.map(a => `
+                    <div class="activity-item" onclick="window.__AE.navigate('${a.tab}')">
+                      <div class="activity-icon ${a.cls}">${a.icon}</div>
+                      <div class="activity-content">
+                        <div class="activity-top">
+                          <span class="activity-title">${window.esc(a.title)}</span>
+                          <span class="activity-date">${a.date}</span>
+                        </div>
+                        <div class="activity-desc">${window.esc(a.desc)}</div>
+                      </div>
+                    </div>`).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="dash-row-bottom">
+            <!-- Quick Actions -->
+            <div class="card">
+              <div class="card-head-white">
+                <h3>⚡ ${t('dash.quickActions')}</h3>
+              </div>
+              <div class="card-body">
+                <div class="quick-grid">
+                  <button class="quick-btn" onclick="window.__AE.navigate('quotation')">
+                    <span class="qb-icon" style="background:#e5f7ea;color:#0b5d1e;">📄</span>
+                    <span class="qb-label">${t('dash.qaNewQuote')}</span>
+                  </button>
+                  <button class="quick-btn" onclick="window.__AE.navigate('billing')">
+                    <span class="qb-icon" style="background:#e6f0ff;color:#1d4ed8;">🧾</span>
+                    <span class="qb-label">${t('dash.qaBill')}</span>
+                  </button>
+                  <button class="quick-btn" onclick="window.__AE.navigate('advance')">
+                    <span class="qb-icon" style="background:#fff3dc;color:#b45309;">₹</span>
+                    <span class="qb-label">${t('dash.qaPayment')}</span>
+                  </button>
+                  <button class="quick-btn" onclick="window.__AE.openCustomerModal()">
+                    <span class="qb-icon" style="background:#e0f7f5;color:#0f766e;">👤</span>
+                    <span class="qb-label">${t('dash.qaCustomer')}</span>
+                  </button>
+                  <button class="quick-btn" onclick="window.__AE.navigate('inventory')">
+                    <span class="qb-icon" style="background:#f1e9ff;color:#6d28d9;">📦</span>
+                    <span class="qb-label">${t('dash.qaInventory')}</span>
+                  </button>
+                  <button class="quick-btn" onclick="window.__AE.navigate('installation')">
+                    <span class="qb-icon" style="background:#fee8e8;color:#be123c;">🔧</span>
+                    <span class="qb-label">${t('dash.qaInstall')}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Installation Status (Synced 1:1 with Installations tab!) -->
+            <div class="card">
+              <div class="card-head-white">
+                <h3>✅ ${t('dash.installationStatus')}</h3>
+                <button class="view-all-link" onclick="window.__AE.navigate('installation')">${t('viewAll')}</button>
+              </div>
+              <div class="card-body">
+                <div class="donut-wrap">
+                  ${buildDonutSvg(instSegs, `${quotePct}%`, `${t('dash.quoted')} (${m.quotedClientsCount}/${m.totalCustomers})`)}
+                  <div class="donut-legend-list">
+                    ${instSegs.map(s => `
+                      <div class="donut-legend-row">
+                        <div class="donut-legend-left">
+                          <span class="legend-dot" style="background:${s.color};margin:0;flex-shrink:0;"></span>
+                          <span class="donut-legend-name">${s.label}</span>
+                        </div>
+                        <span class="donut-legend-val">${s.value}</span>
+                      </div>`).join('')}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Product Inventory -->
+            <div class="card">
+              <div class="card-head-white">
+                <h3>📦 ${t('dash.productInventory')}</h3>
+                <button class="view-all-link" onclick="window.__AE.navigate('inventory')">${t('viewAll')}</button>
+              </div>
+              <div class="card-body">
+                ${state.products.length === 0 ? `
+                  <div class="empty-state">
+                    <div class="es-icon">📦</div>
+                    <p>${t('dash.noProducts')}</p>
+                    <button class="btn btn-sm btn-primary" onclick="window.__AE.loadStandardCatalogue()">${t('dash.addFirstProduct')}</button>
+                  </div>` : `
+                  <div style="display:flex;flex-direction:column;gap:7px;">
+                    <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:2px;">
+                      <span style="font-weight:700;color:var(--text-muted);">${state.products.length} SKUs</span>
+                      <span class="badge ${m.lowStock.length ? 'badge-amber' : 'badge-green'}">${m.lowStock.length ? m.lowStock.length + ' ' + t('dash.lowStock') : 'Healthy Stock'}</span>
+                    </div>
+                    ${state.products.slice(0, 4).map(p => `
+                      <div class="inv-mini-row">
+                        <span class="inv-mini-name">${window.esc(p.name)}</span>
+                        <span class="badge ${p.stock <= p.reorder ? 'badge-red' : 'badge-green'}">${p.stock} ${p.unit}</span>
+                      </div>`).join('')}
+                  </div>`}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Interactive Mobile Preview Phone Frame (Matches Original Model!) -->
+        <aside class="phone-preview-frame" aria-label="Mobile App Preview">
+          <div class="phone-screen">
+            <div class="phone-statusbar">
+              <span>9:41</span>
+              <div class="phone-notch"></div>
+              <span>5G ▮</span>
+            </div>
+            <div class="phone-app-header">
+              <div class="phone-ae-badge">AE</div>
+              <div class="phone-app-title">
+                <strong>${window.esc(state.business.name)}</strong>
+                <span>${t('brandSub')}</span>
+              </div>
+              <span style="font-size:14px;">🔔</span>
+            </div>
+            <div class="phone-body">
+              <div class="phone-sales-card">
+                <div>
+                  <div class="ps-lbl">${t('dash.totalSales')} (${m.quotedClientsCount} ${t('dash.quoted')})</div>
+                  <div class="ps-val">${window.formatINR(m.totalContract)}</div>
+                </div>
+                <div style="font-size:24px;opacity:0.9;">📊</div>
+              </div>
+
+              <div class="phone-mini-grid">
+                <button class="phone-mini-tile blue" onclick="window.__AE.navigate('customer')">
+                  <span class="phone-mini-icon">👥</span><span>${t('nav.customer')}</span>
+                </button>
+                <button class="phone-mini-tile green" onclick="window.__AE.navigate('quotation')">
+                  <span class="phone-mini-icon">📄</span><span>${t('nav.quotation')}</span>
+                </button>
+                <button class="phone-mini-tile amber" onclick="window.__AE.navigate('billing')">
+                  <span class="phone-mini-icon">₹</span><span>${t('nav.billing')}</span>
+                </button>
+                <button class="phone-mini-tile emerald" onclick="window.__AE.navigate('advance')">
+                  <span class="phone-mini-icon">💳</span><span>${t('nav.receipt')}</span>
+                </button>
+                <button class="phone-mini-tile purple" onclick="window.__AE.navigate('inventory')">
+                  <span class="phone-mini-icon">📦</span><span>${t('nav.inventory')}</span>
+                </button>
+                <button class="phone-mini-tile teal" onclick="window.__AE.navigate('installation')">
+                  <span class="phone-mini-icon">🔧</span><span>${t('nav.installation')}</span>
+                </button>
+              </div>
+
+              <div class="phone-spark-card">
+                <div class="phone-spark-head">
+                  <strong>${t('dash.salesGraph')}</strong>
+                  <span>Rec: ${window.formatLakhs(m.totalReceived)}</span>
+                </div>
+                <svg viewBox="0 0 200 62" width="100%" height="58">
+                  <polyline points="${sPts}" fill="none" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  ${sparkVals.map((v, i) => {
+                    const cx = sparkVals.length > 1 ? (i / (sparkVals.length - 1)) * 180 + 10 : 100;
+                    const cy = 52 - (v / sMax) * 40;
+                    return `<circle cx="${cx}" cy="${cy}" r="3" fill="#0b5d1e"/>`;
+                  }).join('')}
+                </svg>
+              </div>
+              <div class="phone-home-bar"></div>
+            </div>
+          </div>
+        </aside>
+      </section>`;
+  }
+
+  // ==================== VIEW 2: CUSTOMER MASTER REGISTRY ====================
+  function renderCustomer() {
+    const m = computeMetrics();
+    const list = state.customers.filter(c => {
+      const q = customerSearch.trim().toLowerCase();
+      const matchSearch = !q || [c.sr, c.name, c.phone, c.appNo, c.consumerNo, c.address].some(v => String(v || '').toLowerCase().includes(q));
+      if (!matchSearch) return false;
+      if (customerFilter === 'QUOTED') return getCustomerQuote(c.id) > 0;
+      if (customerFilter === 'UNQUOTED') return getCustomerQuote(c.id) === 0;
+      if (customerFilter === 'SUBSIDY') return c.stage === 'Subsidy Stage';
+      return true;
+    });
+
+    const maskedCount = state.customers.filter(c => !window.isValidPhone(c.phone)).length;
+
+    return `
+      ${renderTopbar(t('customer.title'), 'customer', `
+        <button class="btn btn-sm btn-soft-green" onclick="window.__AE.navigate('excel')">📊 ${t('importData')}</button>
+        <button class="btn btn-sm btn-outline" onclick="window.__AE.exportCustomersCsv()">⬇ ${t('exportCsv')}</button>
+        <button class="btn btn-sm btn-primary" onclick="window.__AE.openCustomerModal()">${t('customer.addBtn')}</button>
+      `)}
+
+      <section class="kpi-grid cols-4">
+        <div class="kpi-card"><div class="kpi-icon-tile green">${NAV_ICONS.customer}</div><div class="kpi-body"><div class="kpi-label">${t('dash.totalCustomers')}</div><div class="kpi-value">${m.totalCustomers}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile blue">${NAV_ICONS.quotation}</div><div class="kpi-body"><div class="kpi-label">${t('customer.colQuote')}</div><div class="kpi-value" style="font-size:17px;">${window.formatINR(m.totalContract)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile amber">${NAV_ICONS.advance}</div><div class="kpi-body"><div class="kpi-label">${t('customer.colReceived')}</div><div class="kpi-value" style="font-size:17px;">${window.formatINR(m.totalReceived)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile purple">${NAV_ICONS.service}</div><div class="kpi-body"><div class="kpi-label">${t('customer.colPending')}</div><div class="kpi-value" style="font-size:17px;">${window.formatINR(m.pendingAmount)}</div></div></div>
+      </section>
+
+      ${maskedCount > 0 ? `<div class="alert-banner">⚠ <strong>${maskedCount}</strong> client record(s) have missing/incomplete phone numbers (&lt;10 digits). Click <strong>Edit</strong> to update before sharing on WhatsApp.</div>` : ''}
+
+      <div class="section-toolbar">
+        <div class="search-box">
+          <span class="search-ic">🔍</span>
+          <input type="text" placeholder="${t('customer.searchPlaceholder')}" value="${window.esc(customerSearch)}" oninput="window.__AE.setCustomerSearch(this.value)"/>
+        </div>
+        <div class="pill-tabs">
+          ${[
+            ['ALL', t('customer.all')],
+            ['QUOTED', t('customer.quotedOnly')],
+            ['UNQUOTED', t('customer.unquoted')],
+            ['SUBSIDY', t('customer.subsidyStage')]
+          ].map(([k, lbl]) => `<button class="pill-tab ${customerFilter === k ? 'active' : ''}" onclick="window.__AE.setCustomerFilter('${k}')">${lbl}</button>`).join('')}
+        </div>
+      </div>
+
+      <div class="table-card">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>${t('customer.colSr')}</th>
+                <th>${t('customer.colName')}</th>
+                <th>${t('customer.colCapacity')}</th>
+                <th>${t('customer.colApp')}</th>
+                <th class="num">${t('customer.colQuote')}</th>
+                <th class="num">${t('customer.colReceived')}</th>
+                <th class="num">${t('customer.colDiscount')}</th>
+                <th class="num">${t('customer.colPending')}</th>
+                <th>${t('customer.colStage')}</th>
+                <th>${t('actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list.map(c => {
+                const cv = getCustomerQuote(c.id);
+                const rec = getCustomerReceived(c.id);
+                const disc = Number(c.discount) || 0;
+                const pend = Math.max(0, cv - rec - disc);
+                const validPh = window.isValidPhone(c.phone);
+                const dateWarn = c.disb1Date && c.disb2Date && c.disb2Date < c.disb1Date;
+                return `<tr>
+                  <td><strong>${c.sr}</strong></td>
+                  <td>
+                    <div style="font-weight:800;">${window.esc(c.name)}</div>
+                    <div style="font-size:11.5px;color:${validPh ? 'var(--text-muted)' : 'var(--rose-600)'};">
+                      ${validPh ? '📞 ' + window.esc(c.phone) : '⚠ ' + t('customer.validPhoneWarn')}
+                    </div>
+                    ${dateWarn ? `<div class="badge badge-red" style="margin-top:2px;">⚠ Disbursal Date Order</div>` : ''}
+                  </td>
+                  <td>
+                    <span class="badge badge-green">${c.capacityKw} kWp</span>
+                    <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${window.esc(c.systemType)}</div>
+                  </td>
+                  <td>
+                    <div style="font-size:11.5px;font-weight:700;">${window.esc(c.appNo || '—')}</div>
+                    <div style="font-size:11px;color:var(--text-muted);">${window.esc(c.consumerNo || '')}</div>
+                    ${(() => {
+                      const banks = Array.from(new Set(state.payments.filter(p => p.customerId === c.id && p.bankName).map(p => p.bankName)));
+                      const label = banks.length ? banks[banks.length - 1] : (c.bank || '');
+                      return label ? `<div style="margin-top:3px;"><span class="bank-badge">🏦 ${window.esc(label)}</span></div>` : '';
+                    })()}
+                  </td>
+                  <td class="num"><strong>${window.formatINR(cv)}</strong></td>
+                  <td class="num" style="color:var(--green-800);font-weight:800;">${window.formatINR(rec)}</td>
+                  <td class="num">${window.formatINR(disc)}</td>
+                  <td class="num" style="color:${pend > 0 ? '#b45309' : 'var(--green-700)'};font-weight:800;">${window.formatINR(pend)}</td>
+                  <td>
+                    <select class="form-control" style="padding:4px 6px;font-size:11.5px;min-width:120px;" onchange="window.__AE.updateCustomerStage('${c.id}', this.value)">
+                      ${['Installation', 'Agreement', 'Subsidy Stage'].map(st => `<option value="${st}" ${c.stage === st ? 'selected' : ''}>${st}</option>`).join('')}
+                    </select>
+                  </td>
+                  <td style="white-space:nowrap;">
+                    <button class="btn btn-xs btn-soft-blue" onclick="window.__AE.openCustomerModal('${c.id}')">${t('edit')}</button>
+                    <button class="btn btn-xs btn-soft-danger" onclick="window.__AE.deleteCustomer('${c.id}')">×</button>
+                  </td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+
+  // ==================== VIEW 3: QUOTATION GENERATOR ====================
+  function renderQuotation() {
+    return `
+      ${renderTopbar(t('quote.title'), 'quotation', `
+        <button class="btn btn-sm ${quoteFormOpen ? 'btn-outline' : 'btn-primary'}" onclick="window.__AE.toggleQuoteForm()">
+          ${quoteFormOpen ? t('quote.hideConfig') : t('quote.showConfig')}
+        </button>
+      `)}
+
+      ${quoteFormOpen ? `
+      <div class="card">
+        <div class="card-head-green"><h3>☀ Solar System & Battery Configurator</h3></div>
+        <div class="card-body">
+          <form id="quoteForm" onsubmit="window.__AE.saveQuotation(event)">
+            <div class="form-grid">
+              <div class="form-group">
+                <label>${t('quote.selectCustomer')}</label>
+                <select class="form-control" id="qf_customer" onchange="window.__AE.autofillQuoteCustomer(this.value)" required>
+                  ${state.customers.map(c => `<option value="${c.id}">${window.esc(c.name)} (${c.capacityKw} kWp)</option>`).join('')}
+                </select>
+              </div>
+              <div class="form-group">
+                <label>${t('quote.systemType')}</label>
+                <select class="form-control" id="qf_type" onchange="window.__AE.recalcQuote()">
+                  <option value="ON-GRID">ON-GRID</option>
+                  <option value="HYBRID">HYBRID</option>
+                  <option value="OFF-GRID">OFF-GRID</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>${t('quote.capacityKw')}</label>
+                <input class="form-control" id="qf_kw" type="number" step="0.5" min="1" max="50" value="3" oninput="window.__AE.recalcQuote(true)"/>
+              </div>
+              <div class="form-group">
+                <label>${t('quote.panelWatt')}</label>
+                <select class="form-control" id="qf_pwatt" onchange="window.__AE.recalcQuote(true)">
+                  <option value="540">540W Mono PERC</option>
+                  <option value="545">545W TOPCon</option>
+                  <option value="550">550W Bifacial</option>
+                  <option value="580">580W TOPCon</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>${t('quote.panelQty')}</label>
+                <input class="form-control" id="qf_pqty" type="number" min="1" value="6" oninput="window.__AE.recalcQuote(false)"/>
+              </div>
+              <div class="form-group">
+                <label>${t('quote.ratePerKw')}</label>
+                <input class="form-control" id="qf_rate" type="number" min="1000" value="72000" oninput="window.__AE.recalcQuote()"/>
+              </div>
+              <div class="form-group">
+                <label>${t('quote.gstRate')}</label>
+                <select class="form-control" id="qf_gst" onchange="window.__AE.recalcQuote()">
+                  <option value="12">12% (Solar Composite)</option>
+                  <option value="18">18%</option>
+                  <option value="5">5%</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>${t('quote.discountRs')}</label>
+                <input class="form-control" id="qf_disc" type="number" min="0" value="5000" oninput="window.__AE.recalcQuote()"/>
+              </div>
+              <div class="form-group" style="justify-content:center;">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:16px;">
+                  <input type="checkbox" id="qf_bat_on" onchange="window.__AE.recalcQuote()"/>
+                  <span>${t('quote.includeBattery')}</span>
+                </label>
+              </div>
+            </div>
+
+            <div id="qf_battery_box" style="display:none;margin-top:12px;padding:12px;background:#f4fbf6;border:1px dashed #8bc79c;border-radius:10px;">
+              <div class="form-grid cols-4">
+                <div class="form-group"><label>${t('quote.batteryAh')}</label><input class="form-control" id="qf_bah" type="number" value="150" oninput="window.__AE.recalcQuote()"/></div>
+                <div class="form-group"><label>${t('quote.batteryVolt')}</label><select class="form-control" id="qf_bvolt" onchange="window.__AE.recalcQuote()"><option value="12">12V</option><option value="24">24V</option><option value="48" selected>48V</option></select></div>
+                <div class="form-group"><label>${t('quote.batteryCount')}</label><input class="form-control" id="qf_bcount" type="number" min="1" value="2" oninput="window.__AE.recalcQuote()"/></div>
+                <div class="form-group"><label>${t('quote.batteryUnitPrice')}</label><input class="form-control" id="qf_bprice" type="number" value="14200" oninput="window.__AE.recalcQuote()"/></div>
+              </div>
+              <div id="qf_bat_summary" style="margin-top:8px;font-size:12px;font-weight:700;color:var(--green-800);"></div>
+            </div>
+
+            <div class="config-summary-bar" style="margin-top:14px;">
+              <div class="csb-item"><span>${t('quote.taxableVal')}</span><strong id="qs_taxable">₹ 0</strong></div>
+              <div class="csb-item"><span>${t('quote.gstVal')}</span><strong id="qs_gst">₹ 0</strong></div>
+              <div class="csb-item"><span>${t('quote.grossTotal')}</span><strong id="qs_total">₹ 0</strong></div>
+              <div class="csb-item"><span>${t('quote.subsidyEst')}</span><strong id="qs_subsidy" style="color:var(--green-700);">− ₹ 0</strong></div>
+              <div class="csb-item"><span>${t('quote.netPayable')}</span><strong id="qs_net" style="color:var(--blue-600);">₹ 0</strong></div>
+            </div>
+
+            <div style="margin-top:12px;display:flex;justify-content:flex-end;">
+              <button type="submit" class="btn btn-primary">💾 ${t('quote.saveQuote')}</button>
+            </div>
+          </form>
+        </div>
+      </div>` : ''}
+
+      <div class="table-card">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Quote ID</th>
+                <th>${t('customer.colName')}</th>
+                <th>${t('date')}</th>
+                <th>System</th>
+                <th class="num">Total (₹)</th>
+                <th class="num">Subsidy (₹)</th>
+                <th>${t('actions')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${state.quotations.map(q => {
+                const c = state.customers.find(x => x.id === q.customerId) || { name: q.customerId, phone: '' };
+                const waMsg = `Namaste ${c.name}, Arya Enterprises Solar Quotation ${q.id} for ${q.capacityKw} kWp ${q.systemType} system: Total ${window.formatINR(q.total)}, Est. PM Surya Ghar Subsidy ${window.formatINR(window.getPMSubsidy(q.capacityKw))}. Contact: ${state.business.phone}`;
+                const waUrl = safeWaLink(c.phone, waMsg);
+                return `<tr>
+                  <td><strong>${q.id}</strong></td>
+                  <td><div style="font-weight:800;">${window.esc(c.name)}</div><div style="font-size:11px;color:var(--text-muted);">${window.isValidPhone(c.phone) ? c.phone : '⚠ Invalid phone'}</div></td>
+                  <td>${window.formatDisplayDate(q.date)}</td>
+                  <td><span class="badge badge-green">${q.capacityKw} kWp ${q.systemType}</span><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${q.panelQty} × ${q.panelWatt}W</div></td>
+                  <td class="num"><strong>${window.formatINR(q.total)}</strong></td>
+                  <td class="num" style="color:var(--green-700);font-weight:700;">${window.formatINR(window.getPMSubsidy(q.capacityKw))}</td>
+                  <td style="white-space:nowrap;">
+                    <button class="btn btn-xs btn-outline" onclick="window.__AE.printQuotation('${q.id}')">🖨 A4 PDF</button>
+                    <button class="btn btn-xs btn-soft-blue" onclick="window.__AE.convertQuoteToInvoice('${q.id}')">→ Invoice</button>
+                    ${waUrl
+                      ? `<a class="btn btn-xs btn-soft-green" href="${waUrl}" target="_blank" rel="noopener">WhatsApp</a>`
+                      : `<button class="btn btn-xs btn-soft-amber" onclick="window.__AE.openCustomerModal('${q.customerId}')">Fix Phone</button>`}
+                    <button class="btn btn-xs btn-soft-danger" onclick="window.__AE.deleteQuotation('${q.id}')">×</button>
+                  </td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+
+  // ==================== VIEW 4: GST BILLING ====================
+  function renderBilling() {
+    const totalInv = state.invoices.reduce((s, i) => s + Number(i.total || 0), 0);
+    const totalGst = state.invoices.reduce((s, i) => s + Number(i.total || 0) - Number(i.taxable || 0), 0);
+    return `
+      ${renderTopbar(t('billing.title'), 'billing', `<button class="btn btn-sm btn-primary" onclick="window.__AE.openInvoiceModal()">${t('billing.newBtn')}</button>`)}
+      <section class="kpi-grid cols-4">
+        <div class="kpi-card"><div class="kpi-icon-tile blue">${NAV_ICONS.billing}</div><div class="kpi-body"><div class="kpi-label">Invoices</div><div class="kpi-value">${state.invoices.length}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile green">${NAV_ICONS.amount}</div><div class="kpi-body"><div class="kpi-label">Invoiced Total</div><div class="kpi-value">${window.formatINR(totalInv)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile amber">${NAV_ICONS.reports}</div><div class="kpi-body"><div class="kpi-label">Total GST</div><div class="kpi-value">${window.formatINR(totalGst)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile purple">${NAV_ICONS.receipt}</div><div class="kpi-body"><div class="kpi-label">Paid Invoices</div><div class="kpi-value">${state.invoices.filter(i => i.status === 'Paid').length}</div></div></div>
+      </section>
+      <div class="table-card">
+        ${state.invoices.length === 0 ? `<div class="empty-state"><div class="es-icon">🧾</div><p>${t('billing.empty')}</p></div>` : `
+        <div class="table-wrap"><table class="data-table">
+          <thead><tr><th>${t('billing.invoiceNo')}</th><th>Customer</th><th>${t('date')}</th><th>HSN / Mode</th><th class="num">Taxable</th><th class="num">GST</th><th class="num">Total</th><th>${t('status')}</th><th>${t('actions')}</th></tr></thead>
+          <tbody>${state.invoices.map(inv => {
+            const c = state.customers.find(x => x.id === inv.customerId) || { name: inv.customerId };
+            return `<tr>
+              <td><strong>${inv.id}</strong></td>
+              <td><strong>${window.esc(c.name)}</strong></td>
+              <td>${window.formatDisplayDate(inv.date)}</td>
+              <td>${inv.hsn} · <span class="badge badge-blue">${inv.taxMode === 'IGST' ? 'IGST' : 'CGST+SGST'}</span></td>
+              <td class="num">${window.formatINR(inv.taxable)}</td>
+              <td class="num">${window.formatINR(inv.gstAmount)} (${inv.gstRate}%)</td>
+              <td class="num"><strong>${window.formatINR(inv.total)}</strong></td>
+              <td><span class="badge ${inv.status === 'Paid' ? 'badge-green' : inv.status === 'Partial' ? 'badge-amber' : 'badge-red'}">${inv.status}</span></td>
+              <td style="white-space:nowrap;">
+                <button class="btn btn-xs btn-outline" onclick="window.__AE.printInvoice('${inv.id}')">🖨 A4 Tax Invoice</button>
+                <button class="btn btn-xs btn-soft-danger" onclick="window.__AE.deleteInvoice('${inv.id}')">×</button>
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>`}
+      </div>`;
+  }
+
+  // ==================== VIEW 5: ADVANCE PAYMENT (BANK DISBURSAL TRACKER & SMART SMS PARSER) ====================
+  function renderAdvance() {
+    const m = computeMetrics();
+    return `
+      ${renderTopbar(t('advance.title'), 'advance', `
+        <button class="btn btn-sm btn-soft-green" onclick="window.__AE.openQrPayModal()">💳 ${state.lang === 'hi' ? 'ऑनलाइन QR लें' : 'Online QR Pay'}</button>
+        <button class="btn btn-sm btn-primary" onclick="window.__AE.openPaymentModal()">${t('advance.addBtn')}</button>
+      `)}
+      <div class="alert-banner info">
+        <div>
+          <strong>${state.lang === 'hi' ? 'PM सूर्य घर व बैंक डिस्बर्सल नोट:' : 'PM Surya Ghar & Bank Disbursal Note:'}</strong>
+          ${state.lang === 'hi'
+            ? 'सरकारी PM सूर्य घर पोर्टल या बैंक अपने आप थर्ड-पार्टी ऐप में लाइव पेमेंट नहीं भेजते। इसलिए नीचे <strong>बैंक SMS / NEFT / UTR अलर्ट पेस्ट करें</strong> — राशि, तारीख़, UTR और <strong>बैंक का नाम</strong> अपने आप भर जाएगा और 1st / 2nd डिस्बर्सल में जुड़ जाएगा।'
+            : 'Official PM Surya Ghar & Indian banks do not expose public auto-pull APIs. Paste any <strong>Bank Credit SMS / NEFT / UTR alert</strong> below to auto-detect Amount, Date, UTR, and <strong>Bank Name</strong>, and log it straight into 1st or 2nd Bank Disbursal.'}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head-green">
+          <h3>🏦 ${state.lang === 'hi' ? 'स्मार्ट बैंक SMS / UTR ऑटो-रीडर (1st / 2nd डिस्बर्सल)' : 'Smart Bank SMS / UTR Auto-Parser (1st / 2nd Disbursal)'}</h3>
+          <a class="view-all-link" href="https://pmsuryaghar.gov.in/" target="_blank" rel="noopener">↗ pmsuryaghar.gov.in</a>
+        </div>
+        <div class="card-body">
+          <div class="form-grid cols-4">
+            <div class="form-group">
+              <label>${state.lang === 'hi' ? 'ग्राहक चुनें' : 'Select Consumer'}</label>
+              <select class="form-control" id="sms_cust">
+                ${state.customers.map(c => `<option value="${c.id}">${c.sr}. ${window.esc(c.name)} (${c.capacityKw} kWp)</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group">
+              <label>${state.lang === 'hi' ? 'किस्त चरण' : 'Disbursal Stage'}</label>
+              <select class="form-control" id="sms_mile">
+                <option value="1st Bank Disbursal">1st Bank Disbursal</option>
+                <option value="2nd Bank Disbursal">2nd Bank Disbursal</option>
+                <option value="Booking Advance">Booking Advance</option>
+                <option value="Final Settlement">Final Settlement</option>
+              </select>
+            </div>
+            <div class="form-group span-2">
+              <label>${state.lang === 'hi' ? 'बैंक SMS / NEFT / UTR टेक्स्ट यहाँ पेस्ट करें' : 'Paste Bank Credit SMS / NEFT / UTR text here'}</label>
+              <input class="form-control" id="sms_raw" placeholder="e.g. INR 65,000 credited via NEFT from SBI Ref SBIN004129 on 28-12-2026"/>
+            </div>
+          </div>
+          <div style="margin-top:10px;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-sm btn-outline" onclick="document.getElementById('sms_raw').value='INR 75,000.00 credited to A/c via NEFT from Bank of Baroda Ref BARB261228991 on 28-12-2026';">Try Sample SMS</button>
+            <button class="btn btn-sm btn-primary" onclick="window.__AE.parseAndOpenPaymentFromSms()">⚡ Auto-Detect &amp; Add Payment</button>
+          </div>
+        </div>
+      </div>
+
+      <section class="kpi-grid cols-4">
+        <div class="kpi-card"><div class="kpi-icon-tile green">${NAV_ICONS.advance}</div><div class="kpi-body"><div class="kpi-label">Actual Collections</div><div class="kpi-value">${window.formatINR(m.totalReceived)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile blue">${NAV_ICONS.receipt}</div><div class="kpi-body"><div class="kpi-label">Unique Receipts</div><div class="kpi-value">${state.payments.length}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile amber">${NAV_ICONS.amount}</div><div class="kpi-body"><div class="kpi-label">Discounts (Separate)</div><div class="kpi-value">${window.formatINR(m.totalDiscount)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile purple">${NAV_ICONS.service}</div><div class="kpi-body"><div class="kpi-label">Total Pending</div><div class="kpi-value">${window.formatINR(m.pendingAmount)}</div></div></div>
+      </section>
+      <div class="table-card"><div class="table-wrap"><table class="data-table">
+        <thead><tr><th>${t('customer.colSr')}</th><th>Customer &amp; Bank Name</th><th class="num">1st Disbursal</th><th class="num">2nd Disbursal</th><th class="num">Total Received</th><th class="num">Balance</th><th>Progress</th><th>${t('actions')}</th></tr></thead>
+        <tbody>${state.customers.map(c => {
+          const cv = getCustomerQuote(c.id);
+          const cp = state.payments.filter(p => p.customerId === c.id);
+          const rec = getCustomerReceived(c.id);
+          const d1 = cp.filter(p => /1st|booking/i.test(p.milestone || '')).reduce((s, p) => s + Number(p.amount || 0), 0);
+          const d2 = cp.filter(p => /2nd|final/i.test(p.milestone || '')).reduce((s, p) => s + Number(p.amount || 0), 0);
+          const disc = Number(c.discount) || 0;
+          const bal = Math.max(0, cv - rec - disc);
+          const pct = cv > 0 ? Math.min(100, Math.round(((rec + disc) / cv) * 100)) : 0;
+          const banks = Array.from(new Set(cp.map(p => p.bankName).filter(Boolean)));
+          const bankLabel = banks.length ? banks.join(', ') : (c.bank || '—');
+          return `<tr>
+            <td><strong>${c.sr}</strong></td>
+            <td>
+              <div style="font-weight:800;">${window.esc(c.name)}</div>
+              <div style="margin-top:3px;"><span class="bank-badge">🏦 ${window.esc(bankLabel)}</span></div>
+            </td>
+            <td class="num" style="font-weight:700;color:#0b5d1e;">${d1 > 0 ? window.formatINR(d1) : '—'}</td>
+            <td class="num" style="font-weight:700;color:#1d4ed8;">${d2 > 0 ? window.formatINR(d2) : '—'}</td>
+            <td class="num" style="color:var(--green-800);font-weight:800;">${window.formatINR(rec)}</td>
+            <td class="num" style="color:${bal > 0 ? '#b45309' : 'var(--green-700)'};font-weight:800;">${window.formatINR(bal)}</td>
+            <td style="min-width:110px;">
+              <div style="background:#e7efe9;height:7px;border-radius:999px;overflow:hidden;"><div style="width:${pct}%;background:var(--green-600);height:100%;"></div></div>
+              <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">${pct}% settled</div>
+            </td>
+            <td style="white-space:nowrap;">
+              <button class="btn btn-xs btn-soft-green" onclick="window.__AE.openPaymentModal('${c.id}')">+ Pay</button>
+              <button class="btn btn-xs btn-outline" onclick="window.__AE.openQrPayModal(${bal || 0}, '${window.esc(c.name)} - Solar')">QR</button>
+            </td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div></div>`;
+  }
+
+  // ==================== VIEW 6: AMOUNT MANAGEMENT (CLEAN EN/HI LABELS!) ====================
+  function renderAmount() {
+    const tIn = state.amountLedger.filter(x => x.type === 'CREDIT').reduce((s, x) => s + Number(x.amount || 0), 0);
+    const tOut = state.amountLedger.filter(x => x.type === 'DEBIT').reduce((s, x) => s + Number(x.amount || 0), 0);
+    return `
+      ${renderTopbar(t('amount.title'), 'amount', `<button class="btn btn-sm btn-primary" onclick="window.__AE.openAmountModal()">${t('amount.addBtn')}</button>`)}
+      <section class="kpi-grid cols-4">
+        <div class="kpi-card"><div class="kpi-icon-tile green">${NAV_ICONS.amount}</div><div class="kpi-body"><div class="kpi-label">${t('amount.totalIn')}</div><div class="kpi-value">${window.formatINR(tIn)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile rose">${NAV_ICONS.expenses}</div><div class="kpi-body"><div class="kpi-label">${t('amount.totalOut')}</div><div class="kpi-value">${window.formatINR(tOut)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile blue">${NAV_ICONS.billing}</div><div class="kpi-body"><div class="kpi-label">${t('amount.netCash')}</div><div class="kpi-value">${window.formatINR(tIn - tOut)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile teal">${NAV_ICONS.receipt}</div><div class="kpi-body"><div class="kpi-label">Entries</div><div class="kpi-value">${state.amountLedger.length}</div></div></div>
+      </section>
+      <div class="table-card"><div class="table-wrap"><table class="data-table">
+        <thead><tr><th>ID</th><th>${t('date')}</th><th>${t('amount.entryType')}</th><th>${t('amount.party').replace(' *','')}</th><th>${t('amount.purpose').replace(' *','')}</th><th>Mode</th><th class="num">${t('amountText')}</th><th>${t('actions')}</th></tr></thead>
+        <tbody>${state.amountLedger.map(x => `<tr>
+          <td><strong>${x.id}</strong></td>
+          <td>${window.formatDisplayDate(x.date)}</td>
+          <td><span class="badge ${x.type === 'CREDIT' ? 'badge-green' : 'badge-red'}">${x.type === 'CREDIT' ? t('amount.credit') : t('amount.debit')}</span></td>
+          <td><strong>${window.esc(x.party)}</strong></td>
+          <td>${window.esc(x.purpose)}</td>
+          <td>${x.mode}</td>
+          <td class="num" style="font-weight:800;color:${x.type === 'CREDIT' ? 'var(--green-800)' : 'var(--rose-600)'};">${x.type === 'CREDIT' ? '+' : '−'} ${window.formatINR(x.amount)}</td>
+          <td><button class="btn btn-xs btn-soft-danger" onclick="window.__AE.deleteAmount('${x.id}')">×</button></td>
+        </tr>`).join('')}</tbody>
+      </table></div></div>`;
+  }
+
+  // ==================== VIEW 7: RECEIPT ARCHIVE (UNIQUE SEQUENTIAL IDs + BANK NAME!) ====================
+  function renderReceipt() {
+    return `
+      ${renderTopbar(t('receipt.title'), 'receipt', `<button class="btn btn-sm btn-primary" onclick="window.__AE.openPaymentModal()">${t('advance.addBtn')}</button>`)}
+      <div class="table-card">
+        ${state.payments.length === 0 ? `<div class="empty-state"><div class="es-icon">🧾</div><p>${t('receipt.empty')}</p></div>` : `
+        <div class="table-wrap"><table class="data-table">
+          <thead><tr><th>${t('receipt.receiptNo')}</th><th>${t('date')}</th><th>Customer</th><th>Bank Name</th><th>Milestone</th><th>Mode / Ref</th><th class="num">${t('amountText')}</th><th>${t('actions')}</th></tr></thead>
+          <tbody>${state.payments.slice().reverse().map(p => {
+            const c = state.customers.find(x => x.id === p.customerId) || { name: p.customerId, phone: '' };
+            const waUrl = safeWaLink(c.phone, `Namaste ${c.name}, Payment Receipt ${p.id} from ${state.business.name}: Received ${window.formatINR(p.amount)} on ${window.formatDisplayDate(p.date)} via ${p.bankName || p.mode} (${p.milestone}). Thank you!`);
+            return `<tr>
+              <td><span class="badge badge-green">${p.id}</span></td>
+              <td>${window.formatDisplayDate(p.date)}</td>
+              <td><strong>${window.esc(c.name)}</strong></td>
+              <td><span class="bank-badge">🏦 ${window.esc(p.bankName || p.mode)}</span></td>
+              <td>${window.esc(p.milestone || 'Payment')}</td>
+              <td><span class="badge badge-blue">${p.mode}</span> <span style="font-size:11.5px;color:var(--text-muted);">${window.esc(p.ref || '')}</span></td>
+              <td class="num" style="font-weight:900;color:var(--green-800);">${window.formatINR(p.amount)}</td>
+              <td style="white-space:nowrap;">
+                <button class="btn btn-xs btn-outline" onclick="window.__AE.printReceipt('${p.id}')">🖨 A4 Receipt</button>
+                ${waUrl ? `<a class="btn btn-xs btn-soft-green" href="${waUrl}" target="_blank" rel="noopener">WhatsApp</a>` : `<button class="btn btn-xs btn-soft-amber" onclick="window.__AE.openCustomerModal('${p.customerId}')">Fix Phone</button>`}
+                <button class="btn btn-xs btn-soft-danger" onclick="window.__AE.deletePayment('${p.id}')">×</button>
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>`}
+      </div>`;
+  }
+
+  // ==================== VIEW 8: SOLAR PRODUCTS CATALOGUE ====================
+  function renderProducts() {
+    return `
+      ${renderTopbar(t('products.title'), 'products', `
+        <button class="btn btn-sm btn-soft-green" onclick="window.__AE.loadStandardCatalogue()">${t('products.loadStd')}</button>
+        <button class="btn btn-sm btn-primary" onclick="window.__AE.openProductModal()">${t('products.addBtn')}</button>
+      `)}
+      <div class="table-card"><div class="table-wrap"><table class="data-table">
+        <thead><tr><th>SKU</th><th>Category</th><th>Product Name & Brand</th><th>HSN</th><th>Unit</th><th class="num">Unit Price</th><th class="num">GST %</th><th>${t('actions')}</th></tr></thead>
+        <tbody>${state.products.map(p => `<tr>
+          <td><strong>${p.id}</strong></td>
+          <td><span class="badge badge-teal">${window.esc(p.category)}</span></td>
+          <td><strong>${window.esc(p.name)}</strong><div style="font-size:11px;color:var(--text-muted);">${window.esc(p.brand)}</div></td>
+          <td>${p.hsn}</td>
+          <td>${p.unit}</td>
+          <td class="num"><strong>${window.formatINR(p.price)}</strong></td>
+          <td class="num">${p.gst}%</td>
+          <td style="white-space:nowrap;">
+            <button class="btn btn-xs btn-soft-blue" onclick="window.__AE.openProductModal('${p.id}')">${t('edit')}</button>
+            <button class="btn btn-xs btn-soft-danger" onclick="window.__AE.deleteProduct('${p.id}')">×</button>
+          </td>
+        </tr>`).join('')}</tbody>
+      </table></div></div>`;
+  }
+
+  // ==================== VIEW 9: WAREHOUSE INVENTORY (SEPARATE FROM CATALOGUE!) ====================
+  function renderInventory() {
+    const val = state.products.reduce((s, p) => s + (Number(p.stock) || 0) * (Number(p.price) || 0), 0);
+    const low = state.products.filter(p => Number(p.stock) <= Number(p.reorder || 0)).length;
+    return `
+      ${renderTopbar(t('inventory.title'), 'inventory', `<button class="btn btn-sm btn-primary" onclick="window.__AE.openStockModal()">${t('inventory.stockIn')} / Out</button>`)}
+      <section class="kpi-grid cols-4">
+        <div class="kpi-card"><div class="kpi-icon-tile blue">${NAV_ICONS.inventory}</div><div class="kpi-body"><div class="kpi-label">Total SKUs</div><div class="kpi-value">${state.products.length}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile green">${NAV_ICONS.amount}</div><div class="kpi-body"><div class="kpi-label">Stock Valuation</div><div class="kpi-value" style="font-size:17px;">${window.formatINR(val)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile amber">${NAV_ICONS.service}</div><div class="kpi-body"><div class="kpi-label">Low Stock Alerts</div><div class="kpi-value">${low}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile teal">${NAV_ICONS.products}</div><div class="kpi-body"><div class="kpi-label">Total Units</div><div class="kpi-value">${state.products.reduce((s, p) => s + Number(p.stock || 0), 0)}</div></div></div>
+      </section>
+      <div class="table-card"><div class="table-wrap"><table class="data-table">
+        <thead><tr><th>SKU</th><th>Product</th><th class="num">In Stock</th><th class="num">Reorder Level</th><th class="num">Stock Value</th><th>${t('status')}</th><th>Adjust</th></tr></thead>
+        <tbody>${state.products.map(p => {
+          const isLow = Number(p.stock) <= Number(p.reorder || 0);
+          return `<tr>
+            <td><strong>${p.id}</strong></td>
+            <td><strong>${window.esc(p.name)}</strong><div style="font-size:11px;color:var(--text-muted);">${p.category}</div></td>
+            <td class="num"><strong>${p.stock}</strong> ${p.unit}</td>
+            <td class="num">${p.reorder}</td>
+            <td class="num">${window.formatINR(p.stock * p.price)}</td>
+            <td><span class="badge ${isLow ? 'badge-red' : 'badge-green'}">${isLow ? '⚠ Low Stock' : 'In Stock'}</span></td>
+            <td style="white-space:nowrap;">
+              <button class="btn btn-xs btn-soft-green" onclick="window.__AE.adjustStock('${p.id}', 1)">+1</button>
+              <button class="btn btn-xs btn-soft-amber" onclick="window.__AE.adjustStock('${p.id}', -1)">−1</button>
+            </td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div></div>`;
+  }
+
+  // ==================== VIEW 10: INSTALLATION TRACKER (SYNCED 1:1 WITH DASHBOARD!) ====================
+  function renderInstallation() {
+    const m = computeMetrics();
+    return `
+      ${renderTopbar(t('install.title'), 'installation')}
+      <section class="kpi-grid cols-4">
+        <div class="kpi-card"><div class="kpi-icon-tile green">${NAV_ICONS.installation}</div><div class="kpi-body"><div class="kpi-label">${t('dash.stageSurvey')}</div><div class="kpi-value">${m.stageCounts.Installation}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile amber">${NAV_ICONS.agreement}</div><div class="kpi-body"><div class="kpi-label">${t('dash.stageAgreement')}</div><div class="kpi-value">${m.stageCounts.Agreement}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile blue">${NAV_ICONS.products}</div><div class="kpi-body"><div class="kpi-label">${t('dash.stageSubsidy')}</div><div class="kpi-value">${m.stageCounts['Subsidy Stage']}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile teal">${NAV_ICONS.customer}</div><div class="kpi-body"><div class="kpi-label">Total Sites</div><div class="kpi-value">${state.customers.length}</div></div></div>
+      </section>
+      <div class="table-card"><div class="table-wrap"><table class="data-table">
+        <thead><tr><th>Site ID</th><th>Customer</th><th>Capacity</th><th>Assigned Staff</th><th>Stage</th><th>Net Meter</th><th>Remarks</th></tr></thead>
+        <tbody>${state.customers.map(c => {
+          const inst = state.installations.find(i => i.customerId === c.id) || { id: 'INS-' + c.sr, stage: c.stage, assignedTo: 'Anurag Pandey', netMeterDone: false, remarks: '' };
+          return `<tr>
+            <td><strong>${inst.id}</strong></td>
+            <td><strong>${window.esc(c.name)}</strong><div style="font-size:11px;color:var(--text-muted);">${window.esc(c.address)}</div></td>
+            <td><span class="badge badge-green">${c.capacityKw} kWp</span></td>
+            <td>${window.esc(inst.assignedTo)}</td>
+            <td>
+              <select class="form-control" style="padding:4px 6px;font-size:11.5px;" onchange="window.__AE.updateCustomerStage('${c.id}', this.value)">
+                ${['Installation', 'Agreement', 'Subsidy Stage'].map(st => `<option value="${st}" ${c.stage === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select>
+            </td>
+            <td><span class="badge ${inst.netMeterDone ? 'badge-green' : 'badge-gray'}">${inst.netMeterDone ? '✓ Done' : 'Pending'}</span></td>
+            <td style="font-size:11.5px;color:var(--text-muted);">${window.esc(inst.remarks)}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div></div>`;
+  }
+
+  // ==================== VIEW 11: EXPENSES & RECONCILED P&L ====================
+  function renderExpenses() {
+    const m = computeMetrics();
+    const netCash = m.totalReceived - m.totalExpenses;
+    return `
+      ${renderTopbar(t('expenses.title'), 'expenses', `<button class="btn btn-sm btn-primary" onclick="window.__AE.openExpenseModal()">${t('expenses.addBtn')}</button>`)}
+      <section class="kpi-grid cols-4">
+        <div class="kpi-card"><div class="kpi-icon-tile green">${NAV_ICONS.billing}</div><div class="kpi-body"><div class="kpi-label">Contract Sales</div><div class="kpi-value" style="font-size:17px;">${window.formatINR(m.totalContract)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile blue">${NAV_ICONS.advance}</div><div class="kpi-body"><div class="kpi-label">Collections (Excl. Disc.)</div><div class="kpi-value" style="font-size:17px;">${window.formatINR(m.totalReceived)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile rose">${NAV_ICONS.expenses}</div><div class="kpi-body"><div class="kpi-label">Operating Expenses</div><div class="kpi-value" style="font-size:17px;">${window.formatINR(m.totalExpenses)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile teal">${NAV_ICONS.amount}</div><div class="kpi-body"><div class="kpi-label">Net Cashflow</div><div class="kpi-value" style="font-size:17px;color:${netCash >= 0 ? 'var(--green-800)' : 'var(--rose-600)'};">${window.formatINR(netCash)}</div></div></div>
+      </section>
+      <div class="table-card"><div class="table-wrap"><table class="data-table">
+        <thead><tr><th>ID</th><th>${t('date')}</th><th>Category</th><th>Vendor</th><th>${t('notes')}</th><th class="num">${t('amountText')}</th><th>${t('actions')}</th></tr></thead>
+        <tbody>${state.expenses.map(ex => `<tr>
+          <td><strong>${ex.id}</strong></td>
+          <td>${window.formatDisplayDate(ex.date)}</td>
+          <td><span class="badge badge-amber">${window.esc(ex.category)}</span></td>
+          <td><strong>${window.esc(ex.vendor)}</strong></td>
+          <td>${window.esc(ex.notes)}</td>
+          <td class="num" style="font-weight:800;color:var(--rose-600);">${window.formatINR(ex.amount)}</td>
+          <td><button class="btn btn-xs btn-soft-danger" onclick="window.__AE.deleteExpense('${ex.id}')">×</button></td>
+        </tr>`).join('')}</tbody>
+      </table></div></div>`;
+  }
+
+  // ==================== VIEW 12: REPORTS ====================
+  function renderReports() {
+    const reportDefs = [
+      ['monthly_sales', 'Monthly Sales & Collections'],
+      ['pending_dues', 'Outstanding Pending Dues'],
+      ['system_wise', 'System Capacity Breakdown'],
+      ['client_registry', 'Full Customer Registry'],
+      ['receipts_log', 'Payment Receipts Register'],
+      ['subsidy_stage', 'PM Surya Ghar Subsidy Stage'],
+      ['gst_summary', 'GST Invoices Summary'],
+      ['expenses_pl', 'Expenses & Net Cashflow'],
+      ['stock_val', 'Inventory Valuation'],
+      ['install_status', 'Installation Progress'],
+      ['service_log', 'Service & Warranty Tickets']
+    ];
+    const m = computeMetrics();
+    let tableHtml = '';
+    if (selectedReport === 'pending_dues') {
+      tableHtml = `<table class="data-table"><thead><tr><th>Customer</th><th>Phone</th><th class="num">Contract</th><th class="num">Received</th><th class="num">Discount</th><th class="num">Pending</th></tr></thead><tbody>
+        ${state.customers.map(c => { const cv = getCustomerQuote(c.id), r = getCustomerReceived(c.id), d = Number(c.discount||0); return `<tr><td><strong>${window.esc(c.name)}</strong></td><td>${window.esc(c.phone)}</td><td class="num">${window.formatINR(cv)}</td><td class="num">${window.formatINR(r)}</td><td class="num">${window.formatINR(d)}</td><td class="num"><strong>${window.formatINR(Math.max(0, cv-r-d))}</strong></td></tr>`; }).join('')}
+      </tbody></table>`;
+    } else if (selectedReport === 'system_wise') {
+      tableHtml = `<table class="data-table"><thead><tr><th>Capacity</th><th class="num">Clients</th><th class="num">Total Value</th><th class="num">Share %</th></tr></thead><tbody>
+        ${Object.values(m.buckets).map(b => `<tr><td><strong>${b.label}</strong></td><td class="num">${b.clients}</td><td class="num">${window.formatINR(b.value)}</td><td class="num">${m.totalContract ? Math.round((b.value / m.totalContract) * 100) : 0}%</td></tr>`).join('')}
+      </tbody></table>`;
+    } else if (selectedReport === 'receipts_log') {
+      tableHtml = `<table class="data-table"><thead><tr><th>Receipt</th><th>Date</th><th>Customer</th><th>Mode</th><th class="num">Amount</th></tr></thead><tbody>
+        ${state.payments.map(p => { const c = state.customers.find(x => x.id === p.customerId); return `<tr><td>${p.id}</td><td>${window.formatDisplayDate(p.date)}</td><td>${window.esc(c ? c.name : p.customerId)}</td><td>${p.mode}</td><td class="num">${window.formatINR(p.amount)}</td></tr>`; }).join('')}
+      </tbody></table>`;
+    } else {
+      tableHtml = `<table class="data-table"><thead><tr><th>Month</th><th class="num">Quoted Sales</th><th class="num">Received</th><th class="num">Gap</th></tr></thead><tbody>
+        ${m.monthly.map(x => `<tr><td><strong>${formatMonthShort(x.ym)}</strong></td><td class="num">${window.formatINR(x.sales)}</td><td class="num">${window.formatINR(x.received)}</td><td class="num">${window.formatINR(x.sales - x.received)}</td></tr>`).join('')}
+      </tbody></table>`;
+    }
+    return `
+      ${renderTopbar(t('reports.title'), 'reports', `
+        <button class="btn btn-sm btn-outline" onclick="window.__AE.exportCustomersCsv()">⬇ ${t('exportCsv')}</button>
+        <button class="btn btn-sm btn-primary" onclick="window.print()">🖨 ${t('print')}</button>
+      `)}
+      <div class="grid-3 no-print">
+        ${reportDefs.map(([k, lbl]) => `
+          <div class="report-tile ${selectedReport === k ? 'active' : ''}" style="cursor:pointer;" onclick="window.__AE.selectReport('${k}')">
+            <strong style="font-size:13px;color:var(--green-900);">📊 ${lbl}</strong>
+            <span style="font-size:11px;color:var(--text-muted);">Click to preview & print A4 PDF</span>
+          </div>`).join('')}
+      </div>
+      <div class="table-card">
+        <div class="card-head-green"><h3>${(reportDefs.find(x => x[0] === selectedReport) || ['', 'Report'])[1]}</h3></div>
+        <div class="table-wrap">${tableHtml}</div>
+      </div>`;
+  }
+
+  // ==================== VIEW 13: SERVICE & WARRANTY ====================
+  function renderService() {
+    return `
+      ${renderTopbar(t('service.title'), 'service', `<button class="btn btn-sm btn-primary" onclick="window.__AE.openServiceModal()">${t('service.addBtn')}</button>`)}
+      <div class="table-card">
+        ${state.serviceTickets.length === 0 ? `<div class="empty-state"><div class="es-icon">🛠</div><p>${t('service.empty')}</p></div>` : `
+        <div class="table-wrap"><table class="data-table">
+          <thead><tr><th>Ticket ID</th><th>Customer</th><th>${t('date')}</th><th>Issue</th><th>Priority</th><th>Assigned</th><th>${t('status')}</th></tr></thead>
+          <tbody>${state.serviceTickets.map(s => {
+            const c = state.customers.find(x => x.id === s.customerId) || { name: s.customerId };
+            return `<tr>
+              <td><strong>${s.id}</strong></td>
+              <td><strong>${window.esc(c.name)}</strong></td>
+              <td>${window.formatDisplayDate(s.date)}</td>
+              <td>${window.esc(s.issue)}</td>
+              <td><span class="badge ${s.priority === 'High' ? 'badge-red' : 'badge-amber'}">${s.priority}</span></td>
+              <td>${window.esc(s.assignedTo)}</td>
+              <td>
+                <select class="form-control" style="padding:3px 6px;font-size:11.5px;" onchange="window.__AE.updateTicketStatus('${s.id}', this.value)">
+                  ${['Open', 'In Progress', 'Resolved'].map(st => `<option ${s.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+                </select>
+              </td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>`}
+      </div>`;
+  }
+
+  // ==================== VIEW 14: SETTINGS (SAFE RESET, SEAL, UPI QR & VENDOR T&C!) ====================
+  function renderSettings() {
+    const b = state.business;
+    const sealPreview = b.customSealDataUrl
+      ? `<img class="vendor-seal-img" src="${b.customSealDataUrl}" alt="Vendor Seal"/>`
+      : defaultSealSvg(b.name, b.proprietor);
+    const qrPreview = buildQrHtml(0, 'Payment to ' + b.name, true);
+    const tcVal = b.termsAndConditions || (window.DEFAULT_TERMS_AND_CONDITIONS || []).join('\n');
+
+    return `
+      ${renderTopbar(t('settings.title'), 'settings')}
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head-green"><h3>🏢 ${t('settings.businessProfile')} &amp; Bank / UPI</h3></div>
+          <div class="card-body">
+            <form onsubmit="window.__AE.saveBusinessProfile(event)" class="form-grid cols-2">
+              <div class="form-group"><label>Company Name</label><input class="form-control" id="bp_name" value="${window.esc(b.name)}"/></div>
+              <div class="form-group"><label>Proprietor</label><input class="form-control" id="bp_prop" value="${window.esc(b.proprietor)}"/></div>
+              <div class="form-group"><label>Mobile</label><input class="form-control" id="bp_phone" value="${window.esc(b.phone)}"/></div>
+              <div class="form-group"><label>Email</label><input class="form-control" id="bp_email" value="${window.esc(b.email)}"/></div>
+              <div class="form-group"><label>GSTIN</label><input class="form-control" id="bp_gst" value="${window.esc(b.gstin)}"/></div>
+              <div class="form-group"><label>Branch</label><input class="form-control" id="bp_branch" value="${window.esc(b.branch)}"/></div>
+              <div class="form-group"><label>Bank Name</label><input class="form-control" id="bp_bank" value="${window.esc(b.bankName || '')}"/></div>
+              <div class="form-group"><label>A/c No. &amp; IFSC</label><input class="form-control" id="bp_acct" value="${window.esc(b.accountNo || '')}" placeholder="Account No."/></div>
+              <div class="form-group"><label>IFSC Code</label><input class="form-control" id="bp_ifsc" value="${window.esc(b.ifsc || '')}" placeholder="SBIN000XXXX"/></div>
+              <div class="form-group"><label>UPI ID (for Live QR Pay)</label><input class="form-control" id="bp_upi" value="${window.esc(b.upiId || '')}" placeholder="e.g. 9415819903@ybl"/></div>
+              <div class="form-group span-2"><label>Address</label><input class="form-control" id="bp_addr" value="${window.esc(b.address)}"/></div>
+              <div class="form-group span-2" style="flex-direction:row;justify-content:flex-end;">
+                <button class="btn btn-primary" type="submit">💾 ${t('save')}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div class="card">
+            <div class="card-head-green"><h3>🖋 ${t('settings.sealTitle')}</h3></div>
+            <div class="card-body" style="text-align:center;">
+              <div style="padding:12px;border:1px dashed var(--border-strong);border-radius:10px;background:#fafdfb;margin-bottom:10px;">
+                ${sealPreview}
+              </div>
+              <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                <label class="btn btn-sm btn-soft-green" style="cursor:pointer;">
+                  📤 ${t('settings.uploadSeal')}
+                  <input type="file" accept="image/*" style="display:none;" onchange="window.__AE.uploadSealImage(this)"/>
+                </label>
+                <button class="btn btn-sm btn-outline" onclick="window.__AE.resetSealImage()">${t('settings.resetSeal')}</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head-green"><h3>💳 Online Payment QR (PhonePe / GPay / Paytm)</h3></div>
+            <div class="card-body" style="text-align:center;">
+              <div style="display:inline-flex;padding:8px;border:1px dashed var(--border-strong);border-radius:10px;background:#fff;margin-bottom:10px;">
+                ${qrPreview}
+              </div>
+              <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px;">
+                ${b.upiId ? `Live Dynamic UPI QR: <strong>${window.esc(b.upiId)}</strong>` : (b.customQrDataUrl ? 'Showing your uploaded QR image.' : 'Enter your real <strong>UPI ID</strong> on the left OR upload your Bank/PhonePe QR image below.')}
+              </div>
+              <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                <label class="btn btn-sm btn-soft-blue" style="cursor:pointer;">
+                  📤 Upload Real QR Photo
+                  <input type="file" accept="image/*" style="display:none;" onchange="window.__AE.uploadQrImage(this)"/>
+                </label>
+                ${b.customQrDataUrl ? `<button class="btn btn-sm btn-outline" onclick="window.__AE.resetQrImage()">Remove Photo</button>` : ''}
+                <button class="btn btn-sm btn-soft-green" onclick="window.__AE.openQrPayModal()">Preview Full QR</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head-green">
+          <h3>📜 Vendor Terms &amp; Conditions (Auto-printed on Quotations &amp; GST Invoices)</h3>
+          <button class="view-all-link" onclick="window.__AE.resetDefaultTerms()">↻ Reset Default Vendor T&amp;C</button>
+        </div>
+        <div class="card-body">
+          <textarea class="form-control" id="bp_tc" rows="7" style="font-size:12px;line-height:1.5;">${window.esc(tcVal)}</textarea>
+          <div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <span style="font-size:11.5px;color:var(--text-muted);">One clause per line. Protects payment milestones, subsidy disclaimer, title retention, warranties &amp; Prayagraj jurisdiction.</span>
+            <button class="btn btn-sm btn-primary" onclick="window.__AE.saveTermsOnly()">💾 Save Terms &amp; Conditions</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head-white"><h3>💾 Cloud Sync, Backup, Restore &amp; Danger Zone</h3></div>
+        <div class="card-body" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+          <button class="btn btn-primary" onclick="window.__AE.cloudSaveNow()">☁ Save to Cloud Now</button>
+          <button class="btn btn-soft-green" onclick="window.__AE.downloadBackupJson()">⬇ ${t('settings.backupJson')}</button>
+          <label class="btn btn-soft-blue" style="cursor:pointer;">
+            ⬆ ${t('settings.restoreJson')}
+            <input type="file" accept=".json" style="display:none;" onchange="window.__AE.restoreBackupJson(this)"/>
+          </label>
+          <button class="btn btn-outline" onclick="window.__AE.reloadSampleData()">↻ ${t('settings.loadSample')}</button>
+          <button class="btn btn-soft-danger" style="margin-left:auto;" onclick="window.__AE.confirmResetAll()">🗑 ${t('settings.resetAll')}</button>
+        </div>
+      </div>`;
+  }
+
+  // ==================== VIEW 15: MASTER EXCEL / CSV SYNC & PM SURYA GHAR HUB ====================
+  function renderExcel() {
+    return `
+      ${renderTopbar(t('excel.title'), 'excel')}
+      <div class="card">
+        <div class="card-head-green"><h3>☀ PM Surya Ghar: Muft Bijli Yojana — Official Portal Links</h3></div>
+        <div class="card-body">
+          <div class="portal-links-grid">
+            <a class="report-tile" style="text-decoration:none;" href="https://pmsuryaghar.gov.in/" target="_blank" rel="noopener">
+              <strong style="color:var(--green-800);">🌐 PM Surya Ghar Portal</strong>
+              <span style="font-size:11.5px;color:var(--text-muted);">Official registration &amp; subsidy status</span>
+            </a>
+            <a class="report-tile" style="text-decoration:none;" href="https://vendor.pmsuryaghar.gov.in/" target="_blank" rel="noopener">
+              <strong style="color:var(--blue-600);">🔑 Vendor Portal Login</strong>
+              <span style="font-size:11.5px;color:var(--text-muted);">Export consumer &amp; loan applications CSV</span>
+            </a>
+            <a class="report-tile" style="text-decoration:none;" href="https://www.jansamarth.in/" target="_blank" rel="noopener">
+              <strong style="color:#b45309;">🏦 JanSamarth Loan Portal</strong>
+              <span style="font-size:11.5px;color:var(--text-muted);">Check bank solar loan 1st/2nd disbursal</span>
+            </a>
+            <a class="report-tile" style="text-decoration:none;" href="https://www.uppclonline.com/" target="_blank" rel="noopener">
+              <strong style="color:var(--purple-600);">⚡ UPPCL / Net Metering</strong>
+              <span style="font-size:11.5px;color:var(--text-muted);">Check consumer account &amp; bill status</span>
+            </a>
+          </div>
+          <div style="margin-top:10px;font-size:12px;color:var(--text-muted);">
+            ℹ Note: Govt. portals (PM Surya Ghar / JanSamarth) &amp; Indian banks require official OTP login and do not allow automatic live syncing into external apps. Export CSV from the portal or paste Bank Credit SMS in <strong>Advance Payment</strong> to update records cleanly with Bank Name.
+          </div>
+        </div>
+      </div>
+
+      <div class="alert-banner success">
+        <div>
+          <strong>Bring your 48 real clients in 10 seconds:</strong><br/>
+          1) Download CSV from your old Netlify site (<strong>Master Excel</strong>) or PM Surya Ghar Vendor Portal.<br/>
+          2) Upload it below — our smart cleaner auto-fixes typos (<code>SMTKIARN</code> → <code>Smt. Kiran</code>, <code>Bank Lone</code> → <code>Bank Loan</code>), deduplicates receipt IDs, detects Bank Names, and flags incomplete phone numbers!
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head-green"><h3>⬇ Export Data</h3></div>
+          <div class="card-body" style="display:flex;flex-direction:column;gap:10px;">
+            <button class="btn btn-primary" onclick="window.__AE.exportCustomersCsv()">📊 ${t('excel.downloadTemplate')}</button>
+            <button class="btn btn-soft-green" onclick="window.__AE.downloadBackupJson()">💾 ${t('settings.backupJson')}</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head-green"><h3>⬆ Import CSV / TSV Sheet</h3></div>
+          <div class="card-body">
+            <label class="btn btn-soft-blue" style="cursor:pointer;width:100%;padding:20px;border:2px dashed #93c5fd;">
+              📂 ${t('excel.uploadLabel')}
+              <input type="file" accept=".csv,.tsv,.txt" style="display:none;" onchange="window.__AE.handleCsvUpload(this)"/>
+            </label>
+          </div>
+        </div>
+      </div>
+      ${importPreviewRows ? `
+        <div class="card">
+          <div class="card-head-green">
+            <h3>Preview Cleaned Records (${importPreviewRows.length})</h3>
+            <button class="btn btn-sm btn-soft-green" onclick="window.__AE.commitCsvImport()">✓ Import All</button>
+          </div>
+          <div class="table-wrap"><table class="data-table">
+            <thead><tr><th>Name (Auto-Cleaned)</th><th>Phone</th><th>kWp</th><th class="num">Contract</th><th class="num">Received</th><th>Flag</th></tr></thead>
+            <tbody>${importPreviewRows.slice(0, 15).map(r => `<tr>
+              <td><strong>${window.esc(r.name)}</strong></td>
+              <td>${window.esc(r.phone || '—')}</td>
+              <td>${r.capacityKw} kWp</td>
+              <td class="num">${window.formatINR(r.quoteAmount)}</td>
+              <td class="num">${window.formatINR(r.received)}</td>
+              <td>${window.isValidPhone(r.phone) ? '<span class="badge badge-green">Ready</span>' : '<span class="badge badge-amber">Needs 10-digit phone</span>'}</td>
+            </tr>`).join('')}</tbody>
+          </table></div>
+        </div>` : ''}`;
+  }
+
+  // ==================== VIEW 16: WHATSAPP & CALLING HUB ====================
+  function renderWhatsapp() {
+    const templates = {
+      quotation: c => `Namaste ${c.name}, Arya Enterprises (${state.business.phone}) ki taraf se ${c.capacityKw} kWp solar system ka estimate: ${window.formatINR(getCustomerQuote(c.id))}, PM Surya Ghar Subsidy approx ${window.formatINR(window.getPMSubsidy(c.capacityKw))}.`,
+      payment: c => `Namaste ${c.name}, aapke solar account mein ${window.formatINR(getCustomerReceived(c.id))} prapt hua hai. Baki rashi: ${window.formatINR(Math.max(0, getCustomerQuote(c.id) - getCustomerReceived(c.id) - Number(c.discount||0)))}. — ${state.business.name}`,
+      survey: c => `Namaste ${c.name}, aapke ${c.capacityKw} kWp solar plant ka site survey / installation schedule confirm karne ke liye call karein: ${state.business.phone}. — ${state.business.name}`
+    };
+    const nextCust = state.customers.find(c => c.id === state.waQueue[state.waQueueIndex % Math.max(1, state.waQueue.length)]);
+    const nextValid = nextCust && window.isValidPhone(nextCust.phone);
+
+    return `
+      ${renderTopbar(t('wa.title'), 'whatsapp', `
+        <select class="role-select" onchange="window.__AE.setWaTemplate(this.value)">
+          <option value="quotation" ${waTemplateKey === 'quotation' ? 'selected' : ''}>Quotation Template</option>
+          <option value="payment" ${waTemplateKey === 'payment' ? 'selected' : ''}>Payment Reminder</option>
+          <option value="survey" ${waTemplateKey === 'survey' ? 'selected' : ''}>Installation / Survey</option>
+        </select>
+        ${nextCust ? `<button class="btn btn-sm btn-primary" onclick="window.__AE.advanceWaQueue()">${t('wa.nextQueue')}: ${window.esc(nextCust.name.slice(0, 18))}</button>` : ''}
+      `)}
+      ${nextCust && !nextValid ? `<div class="alert-banner">⚠ <strong>${window.esc(nextCust.name)}</strong> has an incomplete phone number. Safe validator blocked broken <code>wa.me</code> link — click <strong>Fix Phone</strong> below.</div>` : ''}
+      <div class="table-card"><div class="table-wrap"><table class="data-table">
+        <thead><tr><th>${t('customer.colSr')}</th><th>Customer</th><th>Phone</th><th>Message Preview</th><th>${t('actions')}</th></tr></thead>
+        <tbody>${state.customers.map(c => {
+          const msg = templates[waTemplateKey](c);
+          const waUrl = safeWaLink(c.phone, msg);
+          const ph = window.cleanPhoneDigits(c.phone);
+          return `<tr>
+            <td><strong>${c.sr}</strong></td>
+            <td><strong>${window.esc(c.name)}</strong><div style="font-size:11px;color:var(--text-muted);">${c.capacityKw} kWp · ${c.stage}</div></td>
+            <td>${waUrl ? `<span class="badge badge-green">✓ +91 ${ph}</span>` : `<span class="badge badge-red">⚠ ${t('wa.invalidNum')}</span>`}</td>
+            <td style="font-size:11.5px;color:var(--text-muted);max-width:300px;">${window.esc(msg)}</td>
+            <td style="white-space:nowrap;">
+              ${waUrl ? `
+                <a class="btn btn-xs btn-soft-green" href="${waUrl}" target="_blank" rel="noopener">WhatsApp</a>
+                <a class="btn btn-xs btn-soft-blue" href="tel:+91${ph}">Call</a>
+                <a class="btn btn-xs btn-outline" href="sms:+91${ph}?body=${encodeURIComponent(msg)}">SMS</a>` : `
+                <button class="btn btn-xs btn-soft-amber" onclick="window.__AE.openCustomerModal('${c.id}')">Fix Phone</button>`}
+            </td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table></div></div>`;
+  }
+
+  // ==================== VIEW 17: PM SURYA GHAR 4-PAGE AGREEMENT (ZERO 404 / ZERO TYPOS!) ====================
+  function renderAgreement() {
+    const c = state.customers.find(x => x.id === agreementClientId) || state.customers[0];
+    const b = state.business;
+    const cost = c ? getCustomerQuote(c.id) : 0;
+    const sub = c ? window.getPMSubsidy(c.capacityKw) : 0;
+    const sealHtml = b.customSealDataUrl
+      ? `<img class="vendor-seal-img" src="${b.customSealDataUrl}" alt="Authorized Vendor Seal"/>`
+      : defaultSealSvg(b.name, b.proprietor);
+
+    return `
+      ${renderTopbar(t('agreement.title'), 'agreement', `
+        <select class="role-select" onchange="window.__AE.setAgreementClient(this.value)">
+          ${state.customers.map(x => `<option value="${x.id}" ${c && x.id === c.id ? 'selected' : ''}>${x.sr}. ${window.esc(x.name)} (${x.capacityKw} kWp)</option>`).join('')}
+        </select>
+        <button class="btn btn-sm btn-primary" onclick="window.print()">🖨 ${t('agreement.printAgreement')}</button>
+      `)}
+      ${!c ? `<div class="empty-state"><p>Add a customer first.</p></div>` : `
+      <div class="a4-paper">
+        <div class="a4-header">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div style="width:46px;height:46px;">${LOGO_SVG.replace('brand-logo-svg','')}</div>
+            <div>
+              <div style="font-size:17px;font-weight:900;color:var(--green-800);">${window.esc(b.name)}</div>
+              <div style="font-size:11px;color:#374151;">GSTIN: ${window.esc(b.gstin)} · Mob: ${window.esc(b.phone)}</div>
+            </div>
+          </div>
+          <div style="text-align:right;font-size:11px;color:#374151;">
+            <strong>ANNEXURE 2 (RTS AGREEMENT)</strong><br/>
+            PM Surya Ghar: Muft Bijli Yojana
+          </div>
+        </div>
+        <div class="a4-title">Model Agreement for Rooftop Solar Installation</div>
+        <div class="a4-subtitle">Between Consumer (First Party) and Registered Vendor (Second Party) — Page 1 of 4</div>
+
+        <p>This Agreement is executed on <strong>${window.formatDisplayDate(c.date)}</strong> at Prayagraj, Uttar Pradesh, between:</p>
+        <p><strong>First Party (Consumer / Purchaser / Owner of System):</strong><br/>
+        ${/^(shri|smt\.?|mr\.?|mrs\.?|ms\.?|sri)\b/i.test(c.name.trim()) ? '' : 'Shri/Smt. '}<strong>${window.esc(c.name)}</strong>, residing at <strong>${window.esc(c.address || 'Prayagraj, UP')}</strong>, Mobile: <strong>${window.esc(c.phone || '—')}</strong>, Electricity Consumer Account No.: <strong>${window.esc(c.consumerNo || '—')}</strong>, Application No.: <strong>${window.esc(c.appNo || '—')}</strong> (hereinafter referred to as the <em>"First Party"</em> or <em>"Consumer"</em>).</p>
+        <p><strong>Second Party (Empanelled Solar Vendor):</strong><br/>
+        <strong>${window.esc(b.name)}</strong>, represented by Proprietor <strong>${window.esc(b.proprietor)}</strong>, Office: <strong>${window.esc(b.address)}</strong>, GSTIN: <strong>${window.esc(b.gstin)}</strong>, Email: <strong>${window.esc(b.email)}</strong> (hereinafter referred to as the <em>"Second Party"</em> or <em>"Vendor"</em>).</p>
+
+        <h4 style="color:var(--green-900);margin:14px 0 6px;">1. System Scope & Financial Summary</h4>
+        <table class="data-table" style="min-width:0;margin-bottom:12px;">
+          <tr><th>Capacity</th><td><strong>${c.capacityKw} kWp (${c.systemType})</strong></td><th>Total Project Cost</th><td><strong>${window.formatINR(cost)}</strong></td></tr>
+          <tr><th>Est. Central Subsidy</th><td>${window.formatINR(sub)}</td><th>Net Consumer Share</th><td>${window.formatINR(Math.max(0, cost - sub))}</td></tr>
+          <tr><th>Advance Received</th><td>${window.formatINR(getCustomerReceived(c.id))}</td><th>Balance Payable</th><td>${window.formatINR(Math.max(0, cost - getCustomerReceived(c.id) - Number(c.discount||0)))}</td></tr>
+        </table>
+
+        <h4 style="color:var(--green-900);margin:12px 0 6px;">2. Key Terms & Warranty</h4>
+        <ol style="margin:0;padding-left:18px;">
+          <li><strong>Components:</strong> Only ALMM-approved DCR solar PV modules and BIS-certified inverters complying with MNRE / DISCOM standards shall be installed.</li>
+          <li><strong>Warranties:</strong> Solar PV modules carry a 25-year linear performance warranty; inverter carries manufacturer standard warranty; Vendor provides <strong>5-year free comprehensive maintenance (CMC)</strong> from commissioning.</li>
+          <li><strong>Timeline & Net Metering:</strong> Installation and commissioning shall be completed within 30–45 days subject to roof readiness, milestone payment, and DISCOM net-metering approval.</li>
+          <li><strong>Dispute Resolution:</strong> Subject to jurisdiction of competent courts in Prayagraj, Uttar Pradesh.</li>
+        </ol>
+
+        <div class="a4-sign-row">
+          <div class="a4-sign-box">
+            <div style="height:68px;"></div>
+            <strong>Signature of First Party (Consumer)</strong><br/>
+            ${window.esc(c.name)}
+          </div>
+          <div class="a4-sign-box" style="border-top:none;">
+            ${sealHtml}
+            <div style="border-top:1.5px solid #374151;padding-top:6px;">
+              <strong>For ${window.esc(b.name)} (Second Party)</strong><br/>
+              ${window.esc(b.proprietor)} · Proprietor
+            </div>
+          </div>
+        </div>
+      </div>`}
+      <div class="no-print" style="text-align:center;color:var(--text-muted);font-size:12px;">
+        Tip: Upload your official company Seal &amp; Authorized Signature image anytime in <strong>Settings</strong>.
+      </div>`;
+  }
+
+  // ==================== MODALS & CRUD HANDLERS ====================
+  function openCustomerModal(id) {
+    const c = id ? state.customers.find(x => x.id === id) : null;
+    openModal(
+      c ? `Edit Customer — ${c.name}` : 'Register New Customer',
+      `<form id="custModalForm" class="form-grid cols-2">
+        <div class="form-group"><label>Full Name *</label><input class="form-control" id="cm_name" required value="${window.esc(c ? c.name : '')}"/></div>
+        <div class="form-group"><label>10-Digit Mobile *</label><input class="form-control" id="cm_phone" required placeholder="9XXXXXXXXX" value="${window.esc(c ? c.phone : '')}"/></div>
+        <div class="form-group"><label>Capacity (kWp)</label><input class="form-control" id="cm_kw" type="number" step="0.5" value="${c ? c.capacityKw : 3}"/></div>
+        <div class="form-group"><label>System Type</label><select class="form-control" id="cm_type">${['ON-GRID', 'HYBRID', 'OFF-GRID'].map(x => `<option ${c && c.systemType === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+        <div class="form-group"><label>PM Surya Ghar App No.</label><input class="form-control" id="cm_app" value="${window.esc(c ? c.appNo : '')}"/></div>
+        <div class="form-group"><label>Electricity Consumer No.</label><input class="form-control" id="cm_cons" value="${window.esc(c ? c.consumerNo : '')}"/></div>
+        <div class="form-group"><label>Contract / Quote Value (₹)</label><input class="form-control" id="cm_quote" type="number" value="${c ? c.quoteAmount : 215000}"/></div>
+        <div class="form-group"><label>Discount Allowed (₹)</label><input class="form-control" id="cm_disc" type="number" value="${c ? c.discount : 0}"/></div>
+        <div class="form-group"><label>Stage</label><select class="form-control" id="cm_stage">${['Installation', 'Agreement', 'Subsidy Stage'].map(x => `<option ${c && c.stage === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+        <div class="form-group"><label>Registration Date</label><input class="form-control" id="cm_date" type="date" value="${c ? c.date : new Date().toISOString().slice(0, 10)}"/></div>
+        <div class="form-group span-2"><label>Address</label><input class="form-control" id="cm_addr" value="${window.esc(c ? c.address : 'Prayagraj, UP')}"/></div>
+      </form>`,
+      `<button class="btn btn-outline" onclick="window.__AE.closeModal()">${t('cancel')}</button>
+       <button class="btn btn-primary" onclick="window.__AE.saveCustomer('${id || ''}')">💾 ${t('save')}</button>`
+    );
+  }
+
+  function saveCustomer(id) {
+    const name = window.cleanClientName(document.getElementById('cm_name').value);
+    const phone = window.cleanPhoneDigits(document.getElementById('cm_phone').value);
+    if (!name) return toast('Customer name is required.', 'error');
+    if (!window.isValidPhone(phone)) toast('Saved — note: mobile is not a valid 10-digit Indian number.', 'warn');
+    const obj = {
+      name, phone,
+      capacityKw: Number(document.getElementById('cm_kw').value) || 3,
+      systemType: document.getElementById('cm_type').value,
+      appNo: document.getElementById('cm_app').value.trim(),
+      consumerNo: document.getElementById('cm_cons').value.trim(),
+      quoteAmount: Number(document.getElementById('cm_quote').value) || 0,
+      discount: Number(document.getElementById('cm_disc').value) || 0,
+      stage: document.getElementById('cm_stage').value,
+      date: document.getElementById('cm_date').value || new Date().toISOString().slice(0, 10),
+      address: document.getElementById('cm_addr').value.trim()
+    };
+    if (id) {
+      const idx = state.customers.findIndex(x => x.id === id);
+      if (idx >= 0) Object.assign(state.customers[idx], obj);
+    } else {
+      const newId = 'CUS-' + String(Date.now()).slice(-5);
+      state.customers.push(Object.assign({ sr: state.customers.length + 1, id: newId, email: '', bank: '', disb1Amount: 0, disb1Date: '', disb2Amount: 0, disb2Date: '' }, obj));
+      state.installations.push({ id: 'INS-' + String(state.installations.length + 1).padStart(3, '0'), customerId: newId, stage: obj.stage, assignedTo: 'Anurag Pandey', targetDate: obj.date, netMeterDone: obj.stage === 'Subsidy Stage', remarks: 'Newly registered' });
+    }
+    saveState(); closeModal(); render(); toast('Customer saved successfully.');
+  }
+
+  function openPaymentModal(defaultCustomerId, prefill) {
+    const pf = prefill || {};
+    const custId = pf.customerId || defaultCustomerId;
+    openModal(
+      t('advance.addBtn'),
+      `<div class="form-grid cols-2">
+        <div class="form-group span-2"><label>Customer *</label><select class="form-control" id="pm_cust">${state.customers.map(c => `<option value="${c.id}" ${c.id === custId ? 'selected' : ''}>${window.esc(c.name)} (${c.capacityKw} kWp)</option>`).join('')}</select></div>
+        <div class="form-group"><label>Amount (₹) *</label><input class="form-control" id="pm_amt" type="number" min="1" required placeholder="50000" value="${pf.amount || ''}"/></div>
+        <div class="form-group"><label>Date *</label><input class="form-control" id="pm_date" type="date" value="${pf.date || new Date().toISOString().slice(0, 10)}"/></div>
+        <div class="form-group"><label>Bank Name (Shown Openly) *</label><input class="form-control" id="pm_bank" placeholder="e.g. State Bank of India, PNB, BOB, HDFC" value="${window.esc(pf.bankName || '')}" list="indianBanksList"/>
+          <datalist id="indianBanksList">${(window.INDIAN_BANKS || []).map(b => `<option value="${window.esc(b.name)}"></option>`).join('')}</datalist>
+        </div>
+        <div class="form-group"><label>Payment Mode</label><select class="form-control" id="pm_mode">${['BANK_TRANSFER', 'BANK_LOAN', 'UPI', 'CASH', 'CHEQUE'].map(m => `<option ${pf.mode === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
+        <div class="form-group"><label>Milestone</label><select class="form-control" id="pm_mile">${['Booking Advance', '1st Bank Disbursal', '2nd Bank Disbursal', 'Final Settlement'].map(m => `<option ${pf.milestone === m ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
+        <div class="form-group"><label>Reference / UTR (No discounts here)</label><input class="form-control" id="pm_ref" placeholder="UTR-XXXX" value="${window.esc(pf.ref || '')}"/></div>
+      </div>`,
+      `<button class="btn btn-outline" onclick="window.__AE.closeModal()">${t('cancel')}</button>
+       <button class="btn btn-primary" onclick="window.__AE.savePayment()">💾 Generate Receipt &amp; Save</button>`
+    );
+  }
+
+  function savePayment() {
+    const amount = Number(document.getElementById('pm_amt').value) || 0;
+    const ref = document.getElementById('pm_ref').value.trim();
+    const bankName = (document.getElementById('pm_bank').value || '').trim() || window.detectBankName(ref) || document.getElementById('pm_mode').value;
+    if (amount <= 0) return toast('Enter a valid positive amount.', 'error');
+    if (/discount/i.test(ref)) return toast('Log discounts in Customer edit — not as Bank Transfer!', 'warn');
+    const id = window.nextReceiptId(state.payments);
+    const customerId = document.getElementById('pm_cust').value;
+    state.payments.push({
+      id,
+      customerId,
+      date: document.getElementById('pm_date').value || new Date().toISOString().slice(0, 10),
+      amount,
+      mode: document.getElementById('pm_mode').value,
+      bankName,
+      milestone: document.getElementById('pm_mile').value,
+      ref: ref || 'MANUAL'
+    });
+    const cust = state.customers.find(c => c.id === customerId);
+    if (cust && bankName && !/cash/i.test(bankName)) cust.bank = bankName;
+    saveState(); closeModal(); render(); toast(`Payment saved (${bankName}) — Receipt ${id}!`);
+  }
+
+  function openInvoiceModal() {
+    openModal(
+      t('billing.newBtn'),
+      `<div class="form-grid cols-2">
+        <div class="form-group span-2"><label>Customer</label><select class="form-control" id="im_cust">${state.customers.map(c => `<option value="${c.id}">${window.esc(c.name)} (${window.formatINR(getCustomerQuote(c.id))})</option>`).join('')}</select></div>
+        <div class="form-group"><label>Total Invoice Value (Incl. GST ₹)</label><input class="form-control" id="im_total" type="number" value="215000"/></div>
+        <div class="form-group"><label>GST %</label><select class="form-control" id="im_gst"><option value="12">12%</option><option value="18">18%</option><option value="5">5%</option></select></div>
+        <div class="form-group"><label>Tax Mode</label><select class="form-control" id="im_mode"><option value="CGST_SGST">CGST + SGST (UP)</option><option value="IGST">IGST (Inter-State)</option></select></div>
+        <div class="form-group"><label>Status</label><select class="form-control" id="im_status"><option>Unpaid</option><option>Partial</option><option>Paid</option></select></div>
+      </div>`,
+      `<button class="btn btn-outline" onclick="window.__AE.closeModal()">${t('cancel')}</button>
+       <button class="btn btn-primary" onclick="window.__AE.saveInvoice()">💾 Create GST Invoice</button>`
+    );
+  }
+
+  function saveInvoice() {
+    const total = Number(document.getElementById('im_total').value) || 0;
+    const rate = Number(document.getElementById('im_gst').value) || 12;
+    const taxable = Math.round(total / (1 + rate / 100));
+    const gstAmount = total - taxable;
+    const id = 'INV-2026-' + String(state.invoices.length + 1).padStart(3, '0');
+    state.invoices.push({
+      id, customerId: document.getElementById('im_cust').value,
+      date: new Date().toISOString().slice(0, 10), hsn: '8541',
+      taxMode: document.getElementById('im_mode').value,
+      taxable, gstRate: rate, gstAmount, total, paid: 0,
+      status: document.getElementById('im_status').value, notes: 'Solar PV System'
+    });
+    saveState(); closeModal(); render(); toast(`GST Invoice ${id} created.`);
+  }
+
+  function openAmountModal() {
+    openModal(
+      t('amount.addBtn'),
+      `<div class="form-grid cols-2">
+        <div class="form-group"><label>${t('amount.entryType')}</label><select class="form-control" id="am_type"><option value="CREDIT">${t('amount.credit')}</option><option value="DEBIT">${t('amount.debit')}</option></select></div>
+        <div class="form-group"><label>${t('amount.amountLabel')}</label><input class="form-control" id="am_amt" type="number" min="1"/></div>
+        <div class="form-group"><label>${t('amount.party')}</label><input class="form-control" id="am_party"/></div>
+        <div class="form-group"><label>${t('amount.purpose')}</label><input class="form-control" id="am_purpose"/></div>
+        <div class="form-group"><label>Mode</label><select class="form-control" id="am_mode"><option>CASH</option><option>UPI</option><option>BANK_TRANSFER</option></select></div>
+        <div class="form-group"><label>${t('date')}</label><input class="form-control" id="am_date" type="date" value="${new Date().toISOString().slice(0, 10)}"/></div>
+      </div>`,
+      `<button class="btn btn-outline" onclick="window.__AE.closeModal()">${t('cancel')}</button>
+       <button class="btn btn-primary" onclick="window.__AE.saveAmount()">💾 ${t('save')}</button>`
+    );
+  }
+
+  function saveAmount() {
+    const party = document.getElementById('am_party').value.trim();
+    const amt = Number(document.getElementById('am_amt').value) || 0;
+    if (!party || amt <= 0) return toast('Enter party and amount.', 'error');
+    state.amountLedger.push({
+      id: 'AMT-' + String(state.amountLedger.length + 1).padStart(3, '0'),
+      type: document.getElementById('am_type').value,
+      party, purpose: document.getElementById('am_purpose').value.trim() || 'General',
+      amount: amt, mode: document.getElementById('am_mode').value,
+      date: document.getElementById('am_date').value || new Date().toISOString().slice(0, 10)
+    });
+    saveState(); closeModal(); render(); toast('Cashbook entry added.');
+  }
+
+  function openExpenseModal() {
+    openModal(
+      t('expenses.addBtn'),
+      `<div class="form-grid cols-2">
+        <div class="form-group"><label>Category</label><select class="form-control" id="ex_cat"><option>Transport & Logistics</option><option>Installation Labour</option><option>Office & Portal Fees</option><option>Material Purchase</option><option>Staff Salary</option></select></div>
+        <div class="form-group"><label>Amount (₹) *</label><input class="form-control" id="ex_amt" type="number" min="1"/></div>
+        <div class="form-group"><label>Vendor / Paid To</label><input class="form-control" id="ex_vendor"/></div>
+        <div class="form-group"><label>Date</label><input class="form-control" id="ex_date" type="date" value="${new Date().toISOString().slice(0, 10)}"/></div>
+        <div class="form-group span-2"><label>Notes</label><input class="form-control" id="ex_notes"/></div>
+      </div>`,
+      `<button class="btn btn-outline" onclick="window.__AE.closeModal()">${t('cancel')}</button>
+       <button class="btn btn-primary" onclick="window.__AE.saveExpense()">💾 ${t('save')}</button>`
+    );
+  }
+
+  function saveExpense() {
+    const amt = Number(document.getElementById('ex_amt').value) || 0;
+    if (amt <= 0) return toast('Enter valid amount.', 'error');
+    state.expenses.push({
+      id: 'EXP-' + String(state.expenses.length + 1).padStart(3, '0'),
+      date: document.getElementById('ex_date').value || new Date().toISOString().slice(0, 10),
+      category: document.getElementById('ex_cat').value,
+      vendor: document.getElementById('ex_vendor').value.trim() || 'Vendor',
+      amount: amt, notes: document.getElementById('ex_notes').value.trim()
+    });
+    saveState(); closeModal(); render(); toast('Expense recorded.');
+  }
+
+  function openProductModal(id) {
+    const p = id ? state.products.find(x => x.id === id) : null;
+    openModal(
+      p ? 'Edit Product' : 'Add Solar Product',
+      `<div class="form-grid cols-2">
+        <div class="form-group span-2"><label>Product Name *</label><input class="form-control" id="pr_name" value="${window.esc(p ? p.name : '')}"/></div>
+        <div class="form-group"><label>Category</label><input class="form-control" id="pr_cat" value="${window.esc(p ? p.category : 'Solar Panels')}"/></div>
+        <div class="form-group"><label>Brand</label><input class="form-control" id="pr_brand" value="${window.esc(p ? p.brand : '')}"/></div>
+        <div class="form-group"><label>Unit Price (₹)</label><input class="form-control" id="pr_price" type="number" value="${p ? p.price : 14500}"/></div>
+        <div class="form-group"><label>GST %</label><input class="form-control" id="pr_gst" type="number" value="${p ? p.gst : 12}"/></div>
+        <div class="form-group"><label>Current Stock</label><input class="form-control" id="pr_stock" type="number" value="${p ? p.stock : 10}"/></div>
+        <div class="form-group"><label>Reorder Level</label><input class="form-control" id="pr_re" type="number" value="${p ? p.reorder : 4}"/></div>
+      </div>`,
+      `<button class="btn btn-outline" onclick="window.__AE.closeModal()">${t('cancel')}</button>
+       <button class="btn btn-primary" onclick="window.__AE.saveProduct('${id || ''}')">💾 ${t('save')}</button>`
+    );
+  }
+
+  function saveProduct(id) {
+    const name = document.getElementById('pr_name').value.trim();
+    if (!name) return toast('Product name required.', 'error');
+    const obj = {
+      name, category: document.getElementById('pr_cat').value.trim(),
+      brand: document.getElementById('pr_brand').value.trim(),
+      price: Number(document.getElementById('pr_price').value) || 0,
+      gst: Number(document.getElementById('pr_gst').value) || 12,
+      stock: Number(document.getElementById('pr_stock').value) || 0,
+      reorder: Number(document.getElementById('pr_re').value) || 4
+    };
+    if (id) {
+      const idx = state.products.findIndex(x => x.id === id);
+      if (idx >= 0) Object.assign(state.products[idx], obj);
+    } else {
+      state.products.push(Object.assign({ id: 'PRD-' + String(state.products.length + 1).padStart(2, '0'), hsn: '8541', unit: 'Nos' }, obj));
+    }
+    saveState(); closeModal(); render(); toast('Product saved.');
+  }
+
+  function openStockModal() {
+    openModal('Stock In / Out',
+      `<div class="form-grid cols-2">
+        <div class="form-group span-2"><label>Product</label><select class="form-control" id="st_prd">${state.products.map(p => `<option value="${p.id}">${window.esc(p.name)} (${p.stock} ${p.unit})</option>`).join('')}</select></div>
+        <div class="form-group"><label>Type</label><select class="form-control" id="st_dir"><option value="1">Stock In (+)</option><option value="-1">Stock Out (−)</option></select></div>
+        <div class="form-group"><label>Quantity</label><input class="form-control" id="st_qty" type="number" min="1" value="5"/></div>
+      </div>`,
+      `<button class="btn btn-outline" onclick="window.__AE.closeModal()">${t('cancel')}</button>
+       <button class="btn btn-primary" onclick="window.__AE.applyStockModal()">Update Stock</button>`
+    );
+  }
+
+  function openServiceModal() {
+    openModal(t('service.addBtn'),
+      `<div class="form-grid cols-2">
+        <div class="form-group span-2"><label>Customer</label><select class="form-control" id="sv_cust">${state.customers.map(c => `<option value="${c.id}">${window.esc(c.name)}</option>`).join('')}</select></div>
+        <div class="form-group span-2"><label>Issue / Request</label><input class="form-control" id="sv_issue" placeholder="Inverter alert / cleaning / earthing check"/></div>
+        <div class="form-group"><label>Priority</label><select class="form-control" id="sv_prio"><option>Medium</option><option>High</option><option>Low</option></select></div>
+        <div class="form-group"><label>Assign Staff</label><input class="form-control" id="sv_staff" value="Anurag Pandey"/></div>
+      </div>`,
+      `<button class="btn btn-outline" onclick="window.__AE.closeModal()">${t('cancel')}</button>
+       <button class="btn btn-primary" onclick="window.__AE.saveService()">💾 Save Ticket</button>`
+    );
+  }
+
+  // ==================== QUOTATION CALCULATOR LOGIC ====================
+  function recalcQuote(autoPanels) {
+    const kwEl = document.getElementById('qf_kw');
+    if (!kwEl) return;
+    const kw = Number(kwEl.value) || 0;
+    const pwatt = Number(document.getElementById('qf_pwatt').value) || 540;
+    const pqtyEl = document.getElementById('qf_pqty');
+    if (autoPanels) pqtyEl.value = Math.max(1, Math.ceil((kw * 1000) / pwatt));
+    const rate = Number(document.getElementById('qf_rate').value) || 0;
+    const gstRate = Number(document.getElementById('qf_gst').value) || 12;
+    const disc = Number(document.getElementById('qf_disc').value) || 0;
+    const batOn = document.getElementById('qf_bat_on').checked;
+    document.getElementById('qf_battery_box').style.display = batOn ? 'block' : 'none';
+    let batTotal = 0;
+    if (batOn) {
+      const ah = Number(document.getElementById('qf_bah').value) || 150;
+      const v = Number(document.getElementById('qf_bvolt').value) || 48;
+      const cnt = Number(document.getElementById('qf_bcount').value) || 1;
+      const pr = Number(document.getElementById('qf_bprice').value) || 0;
+      batTotal = cnt * pr;
+      const backupHrs = ((ah * v * 0.7) / 400).toFixed(1);
+      document.getElementById('qf_bat_summary').textContent = `Battery Total (incl. GST): ${window.formatINR(batTotal)} · Est. Backup @ 400W load: ~${backupHrs} hrs`;
+    }
+    const gross = Math.max(0, Math.round(kw * rate + batTotal - disc));
+    const taxable = Math.round(gross / (1 + gstRate / 100));
+    const gstAmt = gross - taxable;
+    const subsidy = window.getPMSubsidy(kw);
+    document.getElementById('qs_taxable').textContent = window.formatINR(taxable);
+    document.getElementById('qs_gst').textContent = window.formatINR(gstAmt);
+    document.getElementById('qs_total').textContent = window.formatINR(gross);
+    document.getElementById('qs_subsidy').textContent = '− ' + window.formatINR(subsidy);
+    document.getElementById('qs_net').textContent = window.formatINR(Math.max(0, gross - subsidy));
+  }
+
+  function saveQuotation(e) {
+    e.preventDefault();
+    const customerId = document.getElementById('qf_customer').value;
+    const kw = Number(document.getElementById('qf_kw').value) || 3;
+    const pwatt = Number(document.getElementById('qf_pwatt').value) || 540;
+    const pqty = Number(document.getElementById('qf_pqty').value) || 6;
+    const rate = Number(document.getElementById('qf_rate').value) || 72000;
+    const gstRate = Number(document.getElementById('qf_gst').value) || 12;
+    const disc = Number(document.getElementById('qf_disc').value) || 0;
+    const batOn = document.getElementById('qf_bat_on').checked;
+    const batCnt = batOn ? Number(document.getElementById('qf_bcount').value) || 0 : 0;
+    const batPr = batOn ? Number(document.getElementById('qf_bprice').value) || 0 : 0;
+    const total = Math.max(0, Math.round(kw * rate + batCnt * batPr - disc));
+    const taxable = Math.round(total / (1 + gstRate / 100));
+    const id = 'QTN-' + String(state.quotations.length + 1).padStart(3, '0');
+    state.quotations.push({
+      id, customerId, date: new Date().toISOString().slice(0, 10),
+      systemType: document.getElementById('qf_type').value,
+      capacityKw: kw, panelWatt: pwatt, panelQty: pqty, ratePerKw: rate,
+      includeBattery: batOn, batteryAh: Number(document.getElementById('qf_bah').value) || 150,
+      batteryVolt: Number(document.getElementById('qf_bvolt').value) || 48,
+      batteryCount: batCnt, batteryPrice: batPr, gstRate, discount: disc,
+      taxable, gstAmount: total - taxable, total
+    });
+    const cust = state.customers.find(c => c.id === customerId);
+    if (cust) { cust.quoteAmount = total; cust.discount = disc; }
+    saveState(); render(); toast(`Quotation ${id} saved!`);
+  }
+
+  // ==================== CSV EXPORT / SMART IMPORT ====================
+  function exportCustomersCsv() {
+    const headers = ['Sr', 'Name', 'Phone', 'Capacity_kWp', 'System_Type', 'App_No', 'Consumer_No', 'Quote_Amount', 'Received', 'Discount', 'Pending', 'Stage', 'Address', 'Date'];
+    const rows = state.customers.map(c => {
+      const cv = getCustomerQuote(c.id);
+      const rec = getCustomerReceived(c.id);
+      const disc = Number(c.discount || 0);
+      return [c.sr, c.name, c.phone, c.capacityKw, c.systemType, c.appNo, c.consumerNo, cv, rec, disc, Math.max(0, cv - rec - disc), c.stage, c.address, c.date]
+        .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
+    });
+    const blob = new Blob([headers.join(',') + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Arya_Enterprises_Solar_Clients_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    toast('Master CSV exported!');
+  }
+
+  function handleCsvUpload(input) {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      const text = String(ev.target.result || '');
+      const lines = text.split(/\r?\n/).filter(l => l.trim());
+      if (lines.length < 2) return toast('No data rows found in file.', 'error');
+      const delim = lines[0].includes('\t') ? '\t' : ',';
+      const split = line => line.split(delim).map(x => x.trim().replace(/^"|"$/g, ''));
+      const headers = split(lines[0]).map(h => h.toLowerCase());
+      const findCol = keys => headers.findIndex(h => keys.some(k => h.includes(k)));
+      const iName = findCol(['name', 'client', 'customer']);
+      const iPhone = findCol(['phone', 'mobile', 'mob', 'contact']);
+      const iKw = findCol(['kw', 'cap', 'system']);
+      const iQuote = findCol(['quote', 'cost', 'contract', 'total']);
+      const iRec = findCol(['rec', 'paid', 'advance']);
+      const iDisc = findCol(['disc']);
+      const iApp = findCol(['app']);
+      const iCons = findCol(['consumer']);
+      importPreviewRows = lines.slice(1).map((line, idx) => {
+        const cols = split(line);
+        const name = window.cleanClientName(cols[iName >= 0 ? iName : 1] || `Client ${idx + 1}`);
+        const phone = window.cleanPhoneDigits(iPhone >= 0 ? cols[iPhone] : '');
+        const kw = parseFloat(iKw >= 0 ? cols[iKw] : '3') || 3;
+        return {
+          name, phone, capacityKw: kw,
+          quoteAmount: parseFloat(String(iQuote >= 0 ? cols[iQuote] : '0').replace(/[^\d.]/g, '')) || 0,
+          received: parseFloat(String(iRec >= 0 ? cols[iRec] : '0').replace(/[^\d.]/g, '')) || 0,
+          discount: parseFloat(String(iDisc >= 0 ? cols[iDisc] : '0').replace(/[^\d.]/g, '')) || 0,
+          appNo: iApp >= 0 ? cols[iApp] : '',
+          consumerNo: iCons >= 0 ? cols[iCons] : ''
+        };
+      }).filter(r => r.name);
+      render();
+      toast(`Previewed ${importPreviewRows.length} cleaned rows.`);
+    };
+    reader.readAsText(file);
+  }
+
+  function commitCsvImport() {
+    if (!importPreviewRows || !importPreviewRows.length) return;
+    state.isSampleData = false;
+    state.customers = [];
+    state.payments = [];
+    state.quotations = [];
+    state.installations = [];
+    const today = new Date().toISOString().slice(0, 10);
+    importPreviewRows.forEach((r, idx) => {
+      const id = 'CUS-' + String(idx + 1).padStart(3, '0');
+      state.customers.push({
+        sr: idx + 1, id, name: r.name, phone: r.phone, email: '', address: 'Prayagraj, UP',
+        appNo: r.appNo, consumerNo: r.consumerNo, capacityKw: r.capacityKw, systemType: 'ON-GRID',
+        date: today, quoteAmount: r.quoteAmount, discount: r.discount,
+        disb1Amount: r.received, disb1Date: today, disb2Amount: 0, disb2Date: '', stage: 'Installation', bank: ''
+      });
+      state.installations.push({ id: 'INS-' + String(idx + 1).padStart(3, '0'), customerId: id, stage: 'Installation', assignedTo: 'Anurag Pandey', targetDate: today, netMeterDone: false, remarks: 'Imported from CSV' });
+      if (r.quoteAmount > 0) {
+        state.quotations.push({ id: 'QTN-' + String(state.quotations.length + 1).padStart(3, '0'), customerId: id, date: today, systemType: 'ON-GRID', capacityKw: r.capacityKw, panelWatt: 540, panelQty: Math.ceil(r.capacityKw * 1000 / 540), ratePerKw: Math.round(r.quoteAmount / r.capacityKw), includeBattery: false, gstRate: 12, discount: r.discount, taxable: Math.round(r.quoteAmount / 1.12), gstAmount: r.quoteAmount - Math.round(r.quoteAmount / 1.12), total: r.quoteAmount });
+      }
+      if (r.received > 0) {
+        state.payments.push({ id: window.nextReceiptId(state.payments), customerId: id, date: today, amount: r.received, mode: 'BANK_TRANSFER', ref: 'IMPORTED', milestone: 'Recorded Collection' });
+      }
+    });
+    importPreviewRows = null;
+    saveState(); navigate('dashboard'); toast('Master Excel imported & cleaned!');
+  }
+
+  // ==================== SCANNABLE UPI QR & VENDOR TERMS HELPERS ====================
+  function buildUpiUri(amount, note) {
+    const b = state.business;
+    const pa = (b.upiId || '').trim();
+    if (!pa) return '';
+    const pn = encodeURIComponent(b.name || 'ARYA ENTERPRISES');
+    const tn = encodeURIComponent((note || 'Solar Payment').slice(0, 48));
+    const amtPart = Number(amount) > 0 ? `&am=${Number(amount).toFixed(2)}` : '';
+    return `upi://pay?pa=${encodeURIComponent(pa)}&pn=${pn}${amtPart}&cu=INR&tn=${tn}`;
+  }
+
+  function buildQrHtml(amount, note, compact = false) {
+    const b = state.business;
+    if (b.customQrDataUrl) {
+      return `<img src="${b.customQrDataUrl}" alt="Payment QR Code" style="${compact ? 'width:96px;height:96px;object-fit:contain;' : 'width:210px;height:210px;object-fit:contain;'}"/>`;
+    }
+    const upiUri = buildUpiUri(amount, note);
+    if (typeof window.qrcode === 'function' && upiUri) {
+      try {
+        const qr = window.qrcode(0, 'M');
+        qr.addData(upiUri);
+        qr.make();
+        return qr.createSvgTag(compact ? 3 : 6, 2);
+      } catch (e) { /* fallback below */ }
+    }
+    // Clear sample placeholder (never misleads customers with a fake live UPI ID)
+    const size = compact ? 96 : 200;
+    return `<svg width="${size}" height="${size}" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QR Setup Placeholder">
+      <rect width="120" height="120" rx="8" fill="#f3fbf5" stroke="#0b5d1e" stroke-width="2" stroke-dasharray="5 3"/>
+      <rect x="14" y="14" width="24" height="24" fill="none" stroke="#0b5d1e" stroke-width="4"/>
+      <rect x="21" y="21" width="10" height="10" fill="#0b5d1e"/>
+      <rect x="82" y="14" width="24" height="24" fill="none" stroke="#0b5d1e" stroke-width="4"/>
+      <rect x="89" y="21" width="10" height="10" fill="#0b5d1e"/>
+      <rect x="14" y="82" width="24" height="24" fill="none" stroke="#0b5d1e" stroke-width="4"/>
+      <rect x="21" y="89" width="10" height="10" fill="#0b5d1e"/>
+      <text x="60" y="61" text-anchor="middle" font-size="8.5" font-weight="800" fill="#0b5d1e">SET UPI ID</text>
+      <text x="60" y="72" text-anchor="middle" font-size="7" font-weight="700" fill="#55685d">or Upload QR</text>
+      <text x="60" y="82" text-anchor="middle" font-size="6.5" fill="#55685d">in Settings</text>
+    </svg>`;
+  }
+
+  function buildTermsHtml() {
+    const raw = (state.business.termsAndConditions || (window.DEFAULT_TERMS_AND_CONDITIONS || []).join('\n')).trim();
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (!lines.length) return '';
+    return `
+      <div class="a4-tc-box">
+        <h4>Terms &amp; Conditions</h4>
+        <ol>${lines.map(l => `<li>${window.esc(l)}</li>`).join('')}</ol>
+      </div>`;
+  }
+
+  function openQrPayModal(presetAmt, presetNote) {
+    const b = state.business;
+    const amt = Number(presetAmt) > 0 ? Number(presetAmt) : '';
+    const note = presetNote || `Solar Payment - ${b.name}`;
+    const hasLiveQr = Boolean((b.upiId || '').trim() || b.customQrDataUrl);
+    openModal(
+      `Online Payment — Scan UPI QR`,
+      `<div class="qr-pay-card">
+        <div style="font-size:17px;font-weight:900;color:var(--green-800);">${window.esc(b.name)}</div>
+        <div style="font-size:12px;color:var(--text-muted);">${window.esc(b.bankName || '')}${b.branch ? ' · ' + window.esc(b.branch) : ''}</div>
+        <div class="qr-box" id="qrLiveBox">${buildQrHtml(amt, note, false)}</div>
+        <div id="qrAmtCaption" style="font-size:14px;font-weight:900;color:var(--green-900);">${amt ? 'Payable: ' + window.formatINR(amt) : 'Any Amount (Enter below)'}</div>
+        ${b.upiId ? `<div class="badge badge-green" style="font-size:12.5px;padding:4px 12px;">UPI ID: ${window.esc(b.upiId)}</div>` : `<div class="badge badge-amber">Set your real UPI ID or upload your QR photo in Settings</div>`}
+        <div class="qr-apps-row">
+          <span class="badge badge-purple">PhonePe</span>
+          <span class="badge badge-blue">Google Pay</span>
+          <span class="badge badge-teal">Paytm</span>
+          <span class="badge badge-green">BHIM UPI</span>
+        </div>
+        <div class="form-grid cols-2" style="width:100%;margin-top:8px;text-align:left;">
+          <div class="form-group"><label>Amount (₹ Optional)</label><input class="form-control" id="qr_amt_in" type="number" min="0" value="${amt}" placeholder="e.g. 50000" oninput="window.__AE.refreshQrModal()"/></div>
+          <div class="form-group"><label>Note / Customer Name</label><input class="form-control" id="qr_note_in" value="${window.esc(note)}" oninput="window.__AE.refreshQrModal()"/></div>
+        </div>
+        ${hasLiveQr ? '' : `<button class="btn btn-sm btn-soft-blue" onclick="window.__AE.closeModal();window.__AE.navigate('settings');">⚙ Open Settings to Add Real UPI ID / QR Photo</button>`}
+      </div>`,
+      `<button class="btn btn-outline" onclick="window.__AE.closeModal()">Close</button>
+       <button class="btn btn-primary" onclick="window.print()">🖨 Print QR Standee</button>`
+    );
+  }
+
+  // Printable Modals (Quotation, Receipt, Invoice)
+  function printDocModal(title, html) {
+    openModal(title, `<div class="a4-paper" style="box-shadow:none;border:none;padding:8px;">${html}</div>`,
+      `<button class="btn btn-outline" onclick="window.__AE.closeModal()">Close</button>
+       <button class="btn btn-primary" onclick="window.print()">🖨 ${t('print')}</button>`, 'wide');
+  }
+
+  function printQuotation(id) {
+    const q = state.quotations.find(x => x.id === id); if (!q) return;
+    const c = state.customers.find(x => x.id === q.customerId) || { name: q.customerId, phone: '', address: '' };
+    const b = state.business;
+    const net = Math.max(0, q.total - window.getPMSubsidy(q.capacityKw));
+    printDocModal(`Quotation ${q.id}`, `
+      <div class="a4-header"><div><strong style="font-size:18px;color:var(--green-800);">${window.esc(b.name)}</strong><br/>${window.esc(b.address)} · ${window.esc(b.phone)} · GSTIN: ${window.esc(b.gstin)}</div><div style="text-align:right;"><strong>QUOTATION: ${q.id}</strong><br/>Date: ${window.formatDisplayDate(q.date)}</div></div>
+      <p><strong>To:</strong> ${window.esc(c.name)} (${window.esc(c.phone || '—')}) · ${window.esc(c.address || '')}</p>
+      <table class="data-table" style="min-width:0;"><thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Amount</th></tr></thead><tbody>
+        <tr><td>${q.capacityKw} kWp ${q.systemType} Solar Rooftop System (${q.panelQty} × ${q.panelWatt}W Modules, Inverter, GI Structure, ACDB/DCDB, Earthing &amp; Installation)</td><td class="num">1 Set</td><td class="num">${window.formatINR(q.taxable)}</td></tr>
+        <tr><td>GST (${q.gstRate}%)</td><td class="num">—</td><td class="num">${window.formatINR(q.gstAmount)}</td></tr>
+        <tr><td><strong>Gross Total</strong></td><td></td><td class="num"><strong>${window.formatINR(q.total)}</strong></td></tr>
+        <tr><td>Estimated PM Surya Ghar Subsidy (Direct to Consumer Bank)</td><td></td><td class="num" style="color:var(--green-700);">− ${window.formatINR(window.getPMSubsidy(q.capacityKw))}</td></tr>
+        <tr><td><strong>Net Effective Cost After Subsidy</strong></td><td></td><td class="num"><strong>${window.formatINR(net)}</strong></td></tr>
+      </tbody></table>
+      <div class="qr-mini-inline">
+        <div class="qr-thumb">${buildQrHtml(Math.round(q.total * 0.1), `${q.id} Booking`)}</div>
+        <div style="font-size:11.5px;line-height:1.5;">
+          <strong style="color:var(--green-800);">Scan to Pay Online (Booking / Advance via UPI)</strong><br/>
+          Bank: <strong>${window.esc(b.bankName || '—')}</strong> · A/c: <strong>${window.esc(b.accountNo || '—')}</strong> · IFSC: <strong>${window.esc(b.ifsc || '—')}</strong><br/>
+          ${b.upiId ? `UPI ID: <strong>${window.esc(b.upiId)}</strong>` : 'Add your real UPI ID in Settings for instant scan-to-pay.'}
+        </div>
+      </div>
+      ${buildTermsHtml()}
+      <div class="a4-sign-row" style="margin-top:18px;">
+        <div class="a4-sign-box"><div style="height:46px;"></div><strong>Customer Acceptance</strong><br/>${window.esc(c.name)}</div>
+        <div class="a4-sign-box" style="border-top:none;">${b.customSealDataUrl ? `<img class="vendor-seal-img" src="${b.customSealDataUrl}"/>` : defaultSealSvg(b.name, b.proprietor)}<div style="border-top:1px solid #374151;padding-top:4px;"><strong>For ${window.esc(b.name)}</strong></div></div>
+      </div>`);
+  }
+
+  function printReceipt(id) {
+    const p = state.payments.find(x => x.id === id); if (!p) return;
+    const c = state.customers.find(x => x.id === p.customerId) || { name: p.customerId };
+    const b = state.business;
+    printDocModal(`Payment Receipt ${p.id}`, `
+      <div class="a4-header"><div><strong style="font-size:18px;color:var(--green-800);">${window.esc(b.name)}</strong><br/>GSTIN: ${window.esc(b.gstin)} · ${window.esc(b.phone)}</div><div style="text-align:right;"><strong>RECEIPT: ${p.id}</strong><br/>Date: ${window.formatDisplayDate(p.date)}</div></div>
+      <p>Received with thanks from <strong>${window.esc(c.name)}</strong> a sum of <strong>${window.formatINR(p.amount)}</strong> via <strong>${window.esc(p.bankName || p.mode)}</strong> (${p.mode}, Ref: ${window.esc(p.ref)}) towards <strong>${window.esc(p.milestone)}</strong>.</p>
+      <div style="text-align:right;margin-top:28px;">${b.customSealDataUrl ? `<img class="vendor-seal-img" src="${b.customSealDataUrl}"/>` : defaultSealSvg(b.name, b.proprietor)}</div>`);
+  }
+
+  function printInvoice(id) {
+    const inv = state.invoices.find(x => x.id === id); if (!inv) return;
+    const c = state.customers.find(x => x.id === inv.customerId) || { name: inv.customerId };
+    const b = state.business;
+    const half = Math.round(inv.gstAmount / 2);
+    const bal = Math.max(0, inv.total - Number(inv.paid || 0));
+    printDocModal(`Tax Invoice ${inv.id}`, `
+      <div class="a4-header"><div><strong style="font-size:18px;color:var(--green-800);">${window.esc(b.name)}</strong><br/>GSTIN: ${window.esc(b.gstin)} · ${window.esc(b.address)} · Mob: ${window.esc(b.phone)}</div><div style="text-align:right;"><strong>TAX INVOICE: ${inv.id}</strong><br/>Date: ${window.formatDisplayDate(inv.date)}</div></div>
+      <p><strong>Billed To:</strong> ${window.esc(c.name)}</p>
+      <table class="data-table" style="min-width:0;"><thead><tr><th>Item / HSN</th><th class="num">Taxable</th><th class="num">Tax</th><th class="num">Total</th></tr></thead><tbody>
+        <tr><td>${window.esc(inv.notes)} (HSN ${inv.hsn})</td><td class="num">${window.formatINR(inv.taxable)}</td><td class="num">${inv.taxMode === 'IGST' ? `IGST ${window.formatINR(inv.gstAmount)}` : `CGST ${window.formatINR(half)} + SGST ${window.formatINR(inv.gstAmount - half)}`}</td><td class="num"><strong>${window.formatINR(inv.total)}</strong></td></tr>
+      </tbody></table>
+      <div class="qr-mini-inline">
+        <div class="qr-thumb">${buildQrHtml(bal || inv.total, inv.id)}</div>
+        <div style="font-size:11.5px;line-height:1.5;">
+          <strong style="color:var(--green-800);">Scan to Pay Balance Online (${window.formatINR(bal || inv.total)})</strong><br/>
+          Bank: <strong>${window.esc(b.bankName || '—')}</strong> · A/c: <strong>${window.esc(b.accountNo || '—')}</strong> · IFSC: <strong>${window.esc(b.ifsc || '—')}</strong><br/>
+          ${b.upiId ? `UPI ID: <strong>${window.esc(b.upiId)}</strong>` : 'Add your real UPI ID in Settings for instant scan-to-pay.'}
+        </div>
+      </div>
+      ${buildTermsHtml()}
+      <div class="a4-sign-row" style="margin-top:18px;">
+        <div class="a4-sign-box"><div style="height:46px;"></div><strong>Receiver's Signature</strong></div>
+        <div class="a4-sign-box" style="border-top:none;">${b.customSealDataUrl ? `<img class="vendor-seal-img" src="${b.customSealDataUrl}"/>` : defaultSealSvg(b.name, b.proprietor)}<div style="border-top:1px solid #374151;padding-top:4px;"><strong>Authorised Signatory · ${window.esc(b.name)}</strong></div></div>
+      </div>`);
+  }
+
+  // ==================== MAIN RENDER ====================
+  function render() {
+    renderChrome();
+    const views = {
+      dashboard: renderDashboard,
+      customer: renderCustomer,
+      quotation: renderQuotation,
+      billing: renderBilling,
+      advance: renderAdvance,
+      amount: renderAmount,
+      receipt: renderReceipt,
+      products: renderProducts,
+      inventory: renderInventory,
+      installation: renderInstallation,
+      expenses: renderExpenses,
+      reports: renderReports,
+      service: renderService,
+      settings: renderSettings,
+      excel: renderExcel,
+      whatsapp: renderWhatsapp,
+      agreement: renderAgreement
+    };
+    const main = document.getElementById('mainView');
+    main.innerHTML = (views[currentTab] || renderDashboard)();
+    if (currentTab === 'quotation' && quoteFormOpen) recalcQuote(false);
+  }
+
+  // Expose API cleanly
+  window.__AE = {
+    navigate, toggleSidebar, closeMobileSidebar, closeModal,
+    setRole(r) { state.role = r; saveState(); render(); toast(`Switched view role to ${r}`); },
+    toggleLang() { state.lang = state.lang === 'hi' ? 'en' : 'hi'; saveState(); render(); },
+    setChartFilter(v) { chartFilter = v; render(); },
+    toggleChartTotal() { chartShowTotal = !chartShowTotal; render(); },
+    setCustomerSearch(v) { customerSearch = v; render(); },
+    setCustomerFilter(v) { customerFilter = v; render(); },
+    openCustomerModal, saveCustomer,
+    updateCustomerStage(id, st) {
+      const c = state.customers.find(x => x.id === id);
+      if (c) c.stage = st;
+      const i = state.installations.find(x => x.customerId === id);
+      if (i) { i.stage = st; i.netMeterDone = st === 'Subsidy Stage'; }
+      saveState(); render(); toast('Stage updated across Dashboard & Installations!');
+    },
+    deleteCustomer(id) {
+      if (!confirm('Delete this customer record?')) return;
+      state.customers = state.customers.filter(x => x.id !== id);
+      saveState(); render(); toast('Customer removed.');
+    },
+    toggleQuoteForm() { quoteFormOpen = !quoteFormOpen; render(); },
+    autofillQuoteCustomer(id) {
+      const c = state.customers.find(x => x.id === id);
+      if (!c) return;
+      document.getElementById('qf_kw').value = c.capacityKw;
+      document.getElementById('qf_type').value = c.systemType;
+      recalcQuote(true);
+    },
+    recalcQuote, saveQuotation, printQuotation,
+    deleteQuotation(id) { state.quotations = state.quotations.filter(x => x.id !== id); saveState(); render(); },
+    convertQuoteToInvoice(id) {
+      const q = state.quotations.find(x => x.id === id); if (!q) return;
+      const invId = 'INV-2026-' + String(state.invoices.length + 1).padStart(3, '0');
+      state.invoices.push({ id: invId, customerId: q.customerId, date: new Date().toISOString().slice(0, 10), hsn: '8541', taxMode: 'CGST_SGST', taxable: q.taxable, gstRate: q.gstRate, gstAmount: q.gstAmount, total: q.total, paid: getCustomerReceived(q.customerId), status: 'Partial', notes: `${q.capacityKw} kWp ${q.systemType} Solar System` });
+      saveState(); navigate('billing'); toast(`Converted ${id} → ${invId}!`);
+    },
+    openInvoiceModal, saveInvoice, printInvoice,
+    deleteInvoice(id) { state.invoices = state.invoices.filter(x => x.id !== id); saveState(); render(); },
+    openPaymentModal, savePayment, printReceipt,
+    deletePayment(id) { state.payments = state.payments.filter(x => x.id !== id); saveState(); render(); },
+    openAmountModal, saveAmount,
+    deleteAmount(id) { state.amountLedger = state.amountLedger.filter(x => x.id !== id); saveState(); render(); },
+    openExpenseModal, saveExpense,
+    deleteExpense(id) { state.expenses = state.expenses.filter(x => x.id !== id); saveState(); render(); },
+    openProductModal, saveProduct,
+    deleteProduct(id) { state.products = state.products.filter(x => x.id !== id); saveState(); render(); },
+    loadStandardCatalogue() { state.products = JSON.parse(JSON.stringify(window.STANDARD_CATALOGUE)); saveState(); render(); toast('Standard 10-item solar catalogue loaded!'); },
+    openStockModal,
+    adjustStock(id, delta) {
+      const p = state.products.find(x => x.id === id); if (!p) return;
+      p.stock = Math.max(0, Number(p.stock) + delta); saveState(); render();
+    },
+    applyStockModal() {
+      const id = document.getElementById('st_prd').value;
+      const dir = Number(document.getElementById('st_dir').value);
+      const qty = Number(document.getElementById('st_qty').value) || 1;
+      const p = state.products.find(x => x.id === id);
+      if (p) p.stock = Math.max(0, Number(p.stock) + dir * qty);
+      saveState(); closeModal(); render(); toast('Stock updated!');
+    },
+    openServiceModal,
+    saveService() {
+      const issue = document.getElementById('sv_issue').value.trim();
+      if (!issue) return toast('Enter issue description.', 'error');
+      state.serviceTickets.push({ id: 'SRV-' + String(state.serviceTickets.length + 1).padStart(3, '0'), customerId: document.getElementById('sv_cust').value, date: new Date().toISOString().slice(0, 10), issue, priority: document.getElementById('sv_prio').value, assignedTo: document.getElementById('sv_staff').value.trim(), status: 'Open' });
+      saveState(); closeModal(); render(); toast('Service ticket logged.');
+    },
+    updateTicketStatus(id, st) { const s = state.serviceTickets.find(x => x.id === id); if (s) s.status = st; saveState(); render(); },
+    selectReport(k) { selectedReport = k; render(); },
+    setAgreementClient(id) { agreementClientId = id; render(); },
+    setWaTemplate(k) { waTemplateKey = k; render(); },
+    advanceWaQueue() { state.waQueueIndex = (state.waQueueIndex + 1) % Math.max(1, state.customers.length); render(); },
+    saveBusinessProfile(e) {
+      e.preventDefault();
+      state.business.name = document.getElementById('bp_name').value.trim();
+      state.business.proprietor = document.getElementById('bp_prop').value.trim();
+      state.business.phone = document.getElementById('bp_phone').value.trim();
+      state.business.email = document.getElementById('bp_email').value.trim();
+      state.business.gstin = document.getElementById('bp_gst').value.trim();
+      state.business.branch = document.getElementById('bp_branch').value.trim();
+      if (document.getElementById('bp_bank')) state.business.bankName = document.getElementById('bp_bank').value.trim();
+      if (document.getElementById('bp_acct')) state.business.accountNo = document.getElementById('bp_acct').value.trim();
+      if (document.getElementById('bp_ifsc')) state.business.ifsc = document.getElementById('bp_ifsc').value.trim();
+      if (document.getElementById('bp_upi')) state.business.upiId = document.getElementById('bp_upi').value.trim();
+      state.business.address = document.getElementById('bp_addr').value.trim();
+      saveState(); render(); toast('Business, Bank & UPI profile saved!');
+    },
+    openQrPayModal,
+    refreshQrModal() {
+      const amt = Number(document.getElementById('qr_amt_in')?.value || 0);
+      const note = document.getElementById('qr_note_in')?.value || '';
+      const box = document.getElementById('qrLiveBox');
+      const cap = document.getElementById('qrAmtCaption');
+      if (box) box.innerHTML = buildQrHtml(amt, note, false);
+      if (cap) cap.textContent = amt > 0 ? 'Payable: ' + window.formatINR(amt) : 'Any Amount (Enter below)';
+    },
+    parseAndOpenPaymentFromSms() {
+      const raw = (document.getElementById('sms_raw')?.value || '').trim();
+      const customerId = document.getElementById('sms_cust')?.value;
+      const milestone = document.getElementById('sms_mile')?.value || '1st Bank Disbursal';
+      if (!raw) return toast('Paste a Bank SMS / NEFT / UTR alert first.', 'warn');
+      const parsed = window.parseBankPaymentText(raw);
+      if (!parsed || parsed.amount <= 0) return toast('Could not detect ₹ amount — enter manually in the form.', 'warn');
+      openPaymentModal(customerId, {
+        customerId,
+        amount: parsed.amount,
+        date: parsed.date,
+        bankName: parsed.bankName,
+        mode: parsed.mode,
+        ref: parsed.ref,
+        milestone
+      });
+      toast(`Detected ${window.formatINR(parsed.amount)} from ${parsed.bankName}!`);
+    },
+    uploadSealImage(input) {
+      const file = input.files && input.files[0]; if (!file) return;
+      const r = new FileReader();
+      r.onload = ev => { state.business.customSealDataUrl = ev.target.result; saveState(); render(); toast('Custom Seal & Signature uploaded!'); };
+      r.readAsDataURL(file);
+    },
+    resetSealImage() { state.business.customSealDataUrl = ''; saveState(); render(); toast('Switched to default stamp.'); },
+    uploadQrImage(input) {
+      const file = input.files && input.files[0]; if (!file) return;
+      const r = new FileReader();
+      r.onload = ev => { state.business.customQrDataUrl = ev.target.result; saveState(); render(); toast('Custom QR Code photo uploaded!'); };
+      r.readAsDataURL(file);
+    },
+    resetQrImage() { state.business.customQrDataUrl = ''; saveState(); render(); toast('Custom QR removed.'); },
+    saveTermsOnly() {
+      const el = document.getElementById('bp_tc');
+      if (!el) return;
+      state.business.termsAndConditions = el.value.trim();
+      saveState(); toast('Vendor Terms & Conditions saved — printed on all Quotations & GST Invoices!');
+    },
+    resetDefaultTerms() {
+      state.business.termsAndConditions = (window.DEFAULT_TERMS_AND_CONDITIONS || []).join('\n');
+      saveState(); render(); toast('Restored default Vendor Terms & Conditions.');
+    },
+    async cloudSignIn() {
+      if (!window.__AE_CLOUD) return toast('Cloud sync module loading...', 'warn');
+      try {
+        const res = await window.__AE_CLOUD.signInAndSync();
+        if (res.restored) {
+          toast('Cloud workspace loaded from your Google account!');
+        } else {
+          await window.__AE_CLOUD.saveToCloud(state);
+          toast('Signed in & saved your workspace to the cloud!');
+        }
+        render();
+      } catch (err) {
+        const msg = err && err.message ? err.message : 'Sign-in cancelled';
+        toast(msg.includes('popup') ? 'Popup blocked — allow popups or open link directly in browser.' : 'Cloud Sync: ' + msg, 'warn');
+      }
+    },
+    async cloudSaveNow() {
+      if (!window.__AE_CLOUD) return toast('Cloud sync unavailable in offline mode.', 'warn');
+      try {
+        await window.__AE_CLOUD.saveToCloud(state);
+        render(); toast('☁ Saved to Cloud — accessible from any phone or laptop!');
+      } catch (err) {
+        toast('Cloud save failed: ' + (err.message || err), 'warn');
+      }
+    },
+    openCloudModal() {
+      const st = window.__AE_CLOUD ? window.__AE_CLOUD.getStatus() : { user: null };
+      openModal('Cloud Sync — Google Account',
+        st.user
+          ? `<div style="text-align:center;padding:8px 0;">
+              <div style="font-size:34px;margin-bottom:6px;">☁️</div>
+              <p style="margin:0;font-weight:800;color:var(--green-800);">Connected &amp; Synced</p>
+              <p style="margin:4px 0 0;font-size:12.5px;color:var(--text-muted);">${window.esc(st.user.email || '')}</p>
+              <p style="margin:8px 0 0;font-size:11.5px;color:var(--text-soft);">Last sync: ${st.lastCloudSyncAt ? new Date(st.lastCloudSyncAt).toLocaleString() : 'Ready'}</p>
+            </div>`
+          : `<p style="margin:0;">Sign in with Google to save your data securely to the cloud and access it from any mobile or laptop.</p>`,
+        st.user
+          ? `<button class="btn btn-outline" onclick="window.__AE.cloudSignOut()">Sign Out</button>
+             <button class="btn btn-primary" onclick="window.__AE.cloudSaveNow()">☁ Save Now</button>`
+          : `<button class="btn btn-primary" onclick="window.__AE.cloudSignIn()">Sign in with Google</button>`,
+        'narrow'
+      );
+    },
+    async cloudSignOut() {
+      if (window.__AE_CLOUD) await window.__AE_CLOUD.signOutCloud();
+      closeModal(); render(); toast('Signed out of Cloud Sync.');
+    },
+    applyCloudState(parsed) {
+      if (!parsed || !Array.isArray(parsed.customers)) return;
+      state = Object.assign(window.createSampleState(), parsed, {
+        business: Object.assign({}, window.DEFAULT_BUSINESS, parsed.business || {})
+      });
+      saveState(); render();
+    },
+    onCloudStatusChange() { render(); },
+    onCloudError(msg) { toast('Cloud sync warning: ' + msg, 'warn'); },
+    exportCustomersCsv, handleCsvUpload, commitCsvImport,
+    downloadBackupJson() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+      a.download = `Arya_Enterprises_Backup_${new Date().toISOString().slice(0, 10)}.json`; a.click();
+      toast('JSON backup downloaded!');
+    },
+    restoreBackupJson(input) {
+      const file = input.files && input.files[0]; if (!file) return;
+      const r = new FileReader();
+      r.onload = ev => {
+        try {
+          const parsed = JSON.parse(ev.target.result);
+          if (!Array.isArray(parsed.customers)) throw new Error('Invalid backup');
+          state = Object.assign(window.createSampleState(), parsed);
+          saveState(); render(); toast('Backup restored!');
+        } catch (err) { toast('Invalid JSON backup file.', 'error'); }
+      };
+      r.readAsText(file);
+    },
+    reloadSampleData() { state = window.createSampleState(); saveState(); render(); toast('Sample data reloaded.'); },
+    confirmResetAll() {
+      openModal('Confirm Reset All Data',
+        `<p style="margin:0;color:var(--rose-600);font-weight:700;">⚠ This will permanently clear all customers, quotations, invoices, receipts, and expenses in this browser.</p><p style="margin:8px 0 0;font-size:12.5px;color:var(--text-muted);">Recommended: download a JSON backup first.</p>`,
+        `<button class="btn btn-outline" onclick="window.__AE.closeModal()">Cancel</button>
+         <button class="btn btn-danger" onclick="window.__AE.executeResetAll()">Yes, Clear Everything</button>`, 'narrow');
+    },
+    executeResetAll() {
+      state = Object.assign(window.createSampleState(), {
+        isSampleData: false, customers: [], payments: [], quotations: [],
+        invoices: [], amountLedger: [], expenses: [], installations: [], serviceTickets: [], waQueue: []
+      });
+      saveState(); closeModal(); render(); toast('All records cleared.');
+    }
+  };
+
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 900 && sidebarMobileOpen) {
+      sidebarMobileOpen = false;
+      applySidebarClasses();
+    }
+  });
+
+  render();
+})();
