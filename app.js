@@ -332,18 +332,115 @@
   }
 
   // ==================== HEADER & SIDEBAR RENDER ====================
+  const PROPRIETOR_AVATAR_SVG = `
+    <svg viewBox="0 0 64 64" width="54" height="54" aria-hidden="true">
+      <circle cx="32" cy="32" r="32" fill="#f3f8f4"/>
+      <path d="M12 64 C13 48, 22 43, 32 43 C42 43, 51 48, 52 64 Z" fill="#1e3a8a"/>
+      <path d="M27 43 L32 54 L37 43 Z" fill="#ffffff"/>
+      <path d="M30.5 46 L32 56 L33.5 46 Z" fill="#dc2626"/>
+      <rect x="27.5" y="36" width="9" height="9" rx="3" fill="#eab68a"/>
+      <circle cx="32" cy="25" r="12" fill="#f1c29b"/>
+      <path d="M20 24 C20 14, 26 10, 33 10 C40 10, 44 15, 44 24 C42 19, 38 17, 32 17 C26 17, 22 19, 20 24 Z" fill="#2c1d14"/>
+      <circle cx="27.5" cy="25.5" r="1.4" fill="#1f2937"/>
+      <circle cx="36.5" cy="25.5" r="1.4" fill="#1f2937"/>
+      <path d="M28 31.5 Q32 34.5 36 31.5" stroke="#8b5436" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+    </svg>`;
+
   function renderChrome() {
     const b = state.business;
     const banner = document.getElementById('brandBanner');
     banner.innerHTML = `
-      <div class="brand-banner-inner brand-banner-letterhead" onclick="window.__AE.navigate('dashboard')" title="${window.esc(b.name)}">
-        <div class="lh-wing lh-wing-left" aria-hidden="true"></div>
-        <img class="brand-lh-img" src="assets/letterhead_header.png" alt="${window.esc(b.name)} Official Letterhead Header" />
-        <div class="lh-wing lh-wing-right" aria-hidden="true"></div>
-      </div>`;
+      <div class="brand-banner-inner" onclick="window.__AE.navigate('dashboard')" title="${window.esc(b.name)}">
+        <div class="brand-logo-wrap">
+          <img class="brand-logo-img" src="assets/ae_logo.png" alt="AE Logo" />
+          <div class="brand-wordmark">
+            <span class="arya">ARYA</span>
+            <span class="enterprises">ENTERPRISES</span>
+            <span class="tagline">${t('brandTagline')}</span>
+          </div>
+        </div>
+        <div class="brand-divider"></div>
+        <div class="brand-center-title">
+          <span class="co-name">${window.esc(b.name)}</span>
+          <span class="sys-name">${t('brandSub')}</span>
+        </div>
+        <div class="brand-contact-stack">
+          <div class="brand-contact-item"><span class="brand-contact-icon">☎</span><span>${window.esc(b.phone)}</span></div>
+          <div class="brand-contact-item"><span class="brand-contact-icon">✉</span><span>${window.esc(b.email)}</span></div>
+          <div class="brand-contact-item"><span class="brand-contact-icon">GST</span><span>${window.esc(b.gstin)}</span></div>
+          <div class="brand-contact-item"><span class="brand-contact-icon">⌖</span><span class="brand-addr-txt">${window.esc(b.address)}</span></div>
+        </div>
+      </div>
+      <svg class="brand-wave-svg" viewBox="0 0 1440 36" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M0,10 C190,36 420,4 690,18 C960,32 1210,4 1440,20 L1440,36 L0,36 Z" fill="#8fd31d"/>
+        <path d="M0,16 C210,38 430,10 700,22 C980,35 1230,10 1440,24 L1440,36 L0,36 Z" fill="#066c27"/>
+      </svg>`;
 
     const metrics = computeMetrics();
-    const initials = (b.proprietor || 'AK').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+    const alertCount = metrics.unquotedCount + metrics.lowStock.length + state.serviceTickets.filter(x => x.status !== 'Resolved').length;
+
+    const utilBar = document.getElementById('utilityBar');
+    if (utilBar) {
+      utilBar.innerHTML = `
+        <div class="global-search-wrap">
+          <span class="gs-icon" aria-hidden="true">🔍</span>
+          <input id="globalSearchInput" type="search" autocomplete="off"
+            placeholder="${state.lang === 'hi' ? 'ग्लोबल सर्च (Ctrl+K)...' : 'Global search (Ctrl+K)...'}"
+            oninput="window.__AE.handleGlobalSearch(this.value)"
+            onfocus="window.__AE.handleGlobalSearch(this.value)" />
+          <div class="global-search-pop" id="globalSearchPop"></div>
+        </div>
+        <div class="utility-actions">
+          <button class="ai-assist-btn" onclick="window.__AE.openAiAssistantModal()">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a4 4 0 0 1 4 4v2h2a2 2 0 0 1 2 2v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4v-6a2 2 0 0 1 2-2h2V6a4 4 0 0 1 4-4z"/><circle cx="9" cy="13" r="1"/><circle cx="15" cy="13" r="1"/></svg>
+            <span>${state.lang === 'hi' ? 'AI असिस्टेंट' : 'AI Assistant'}</span>
+          </button>
+          <button class="util-icon-btn" onclick="window.__AE.openNotificationsModal()" title="${state.lang === 'hi' ? 'अलर्ट व नोटिफिकेशन' : 'Notifications'}" aria-label="Notifications">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            ${alertCount > 0 ? `<span class="util-badge">${alertCount}</span>` : ''}
+          </button>
+          <button class="util-icon-btn" onclick="window.__AE.refreshView()" title="${state.lang === 'hi' ? 'रिफ्रेश' : 'Refresh'}" aria-label="Refresh">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          </button>
+          <button class="util-lang-btn" onclick="window.__AE.toggleLang()" title="Switch Language">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span>${state.lang === 'hi' ? 'EN' : 'हिंदी'}</span>
+          </button>
+        </div>`;
+    }
+
+    const appFooter = document.getElementById('appFooter');
+    if (appFooter) {
+      appFooter.innerHTML = `
+        <div class="afb-photo-wrap">
+          <img src="assets/footer_solar_panel.jpg" alt="Solar EPC Panels" />
+        </div>
+        <div class="afb-features">
+          <div class="afb-feat">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0b6b29" stroke-width="1.9"><rect x="3" y="5" width="18" height="11" rx="1.5" fill="#e6f5ea"/><path d="M3 10.5h18M9 5v11M15 5v11M12 16v4M8 20h8"/></svg>
+            <span>Solar EPC</span>
+          </div>
+          <div class="afb-feat">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="#16a34a" stroke="#0b6b29" stroke-width="1.4"><polygon points="13 2 4 14 11 14 10 22 20 10 13 10 13 2"/></svg>
+            <span>Solar Power<br>Solutions</span>
+          </div>
+          <div class="afb-feat">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#16a34a" stroke-width="2"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" fill="#dcfce7"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+            <span>Clean Energy</span>
+          </div>
+          <div class="afb-feat">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0b6b29" stroke-width="1.9"><circle cx="12" cy="12" r="9" fill="#e6f5ea"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13 13 0 0 1 0 18M12 3a13 13 0 0 0 0 18"/></svg>
+            <span>Green India</span>
+          </div>
+        </div>
+        <div class="afb-cta">
+          <div class="afb-cta-text">
+            <span class="afb-top">Powering a</span>
+            <span class="afb-main">Sustainable Future</span>
+          </div>
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="#84e22b" aria-hidden="true"><path d="M17 8C8 10 5.9 16.17 3.82 21.34l1.89.66.95-2.3c.48.17.98.3 1.34.3C19 20 22 3 22 3c-1 2-8 2.25-13 3.25S2 11.5 2 13.5s1.75 3.75 1.75 3.75C7 8 17 8 17 8z"/></svg>
+        </div>`;
+    }
 
     const navOrder = [
       { id: 'dashboard' },
@@ -372,7 +469,7 @@
     sb.innerHTML = `
       <div class="sidebar-profile">
         <button class="sidebar-close-btn" onclick="window.__AE.closeMobileSidebar()" aria-label="Close Menu">×</button>
-        <div class="sidebar-avatar">${window.esc(initials)}</div>
+        <div class="sidebar-avatar sidebar-avatar-img">${PROPRIETOR_AVATAR_SVG}</div>
         <div class="sidebar-name">${window.esc(b.proprietor)}</div>
         <div class="sidebar-role-line">(${t('proprietor')})</div>
         <div class="sidebar-status"><span class="status-dot"></span>${t('online')}</div>
@@ -862,11 +959,75 @@
                   }).join('')}
                 </svg>
               </div>
+              <div class="phone-green-footer">
+                <div class="pgf-text">
+                  <span>Green Energy</span>
+                  <strong>Better Tomorrow</strong>
+                </div>
+                <svg width="34" height="22" viewBox="0 0 38 24" aria-hidden="true">
+                  <polygon points="6,2 35,2 31,21 2,21" fill="#1d4ed8" stroke="#ffffff" stroke-width="1.4"/>
+                  <line x1="16" y1="2" x2="12" y2="21" stroke="#93c5fd" stroke-width="1"/>
+                  <line x1="25" y1="2" x2="21" y2="21" stroke="#93c5fd" stroke-width="1"/>
+                  <line x1="4" y1="11.5" x2="33" y2="11.5" stroke="#93c5fd" stroke-width="1"/>
+                </svg>
+              </div>
               <div class="phone-home-bar"></div>
             </div>
           </div>
         </aside>
-      </section>`;
+      </section>
+
+      <!-- Live Operations & Finance Snapshot (Matches Reference Dashboard Layout, 100% Live Data) -->
+      ${(() => {
+        const invValue = state.products.reduce((s, p) => s + (Number(p.stock) || 0) * (Number(p.price) || 0), 0);
+        const grossProfit = Math.max(0, m.totalContract - m.totalExpenses);
+        const netProfit = m.totalReceived - m.totalExpenses;
+        const pendingAgreements = m.stageCounts.Agreement;
+        const pendingSubsidies = m.stageCounts['Subsidy Stage'];
+        const pendingBankLoans = state.customers.filter(c => Math.max(0, getCustomerQuote(c.id) - getCustomerReceived(c.id) - (Number(c.discount) || 0)) > 0).length;
+        const openTickets = state.serviceTickets.filter(x => x.status !== 'Resolved').length;
+        return `
+          <section class="ops-snapshot-card">
+            <div class="ops-snapshot-head">
+              <h3>${state.lang === 'hi' ? 'लाइव ऑपरेशन व फाइनेंस स्नैपशॉट' : 'Live Operations & Finance Snapshot'}</h3>
+              <div class="ops-snapshot-actions">
+                <button class="btn btn-sm btn-outline" onclick="window.__AE.navigate('expenses')">${state.lang === 'hi' ? 'अकाउंटिंग' : 'Accounting'}</button>
+                <button class="btn btn-sm btn-outline" onclick="window.__AE.navigate('agreement')">${state.lang === 'hi' ? 'दस्तावेज़' : 'Documents'}</button>
+                <button class="btn btn-sm btn-primary" onclick="window.__AE.openAiAssistantModal()">${state.lang === 'hi' ? 'AI असिस्टेंट' : 'AI Assistant'}</button>
+              </div>
+            </div>
+            <div class="ops-snapshot-grid">
+              <div class="ops-stat-box" onclick="window.__AE.navigate('inventory')">
+                <div class="ops-stat-lbl">${state.lang === 'hi' ? 'इन्वेंटरी वैल्यू' : 'Inventory Value'}</div>
+                <div class="ops-stat-val">${window.formatINR(invValue, 2)}</div>
+              </div>
+              <div class="ops-stat-box" onclick="window.__AE.navigate('reports')">
+                <div class="ops-stat-lbl">${state.lang === 'hi' ? 'ग्रॉस वैल्यू (कम खर्च)' : 'Gross Profit'}</div>
+                <div class="ops-stat-val">${window.formatINR(grossProfit, 2)}</div>
+              </div>
+              <div class="ops-stat-box" onclick="window.__AE.navigate('expenses')">
+                <div class="ops-stat-lbl">${state.lang === 'hi' ? 'नेट कैश प्रॉफिट' : 'Net Profit'}</div>
+                <div class="ops-stat-val" style="color:${netProfit >= 0 ? 'var(--green-800)' : 'var(--rose-600)'};">${window.formatINR(netProfit, 2)}</div>
+              </div>
+              <div class="ops-stat-box" onclick="window.__AE.navigate('agreement')">
+                <div class="ops-stat-lbl">${state.lang === 'hi' ? 'पेंडिंग एग्रीमेंट' : 'Pending Agreements'}</div>
+                <div class="ops-stat-val">${pendingAgreements}</div>
+              </div>
+              <div class="ops-stat-box" onclick="window.__AE.navigate('installation')">
+                <div class="ops-stat-lbl">${state.lang === 'hi' ? 'पेंडिंग सब्सिडी' : 'Pending Subsidies'}</div>
+                <div class="ops-stat-val">${pendingSubsidies}</div>
+              </div>
+              <div class="ops-stat-box" onclick="window.__AE.navigate('advance')">
+                <div class="ops-stat-lbl">${state.lang === 'hi' ? 'पेंडिंग बैंक लोन / बकाया' : 'Pending Bank Loans'}</div>
+                <div class="ops-stat-val">${pendingBankLoans}</div>
+              </div>
+              <div class="ops-stat-box" onclick="window.__AE.navigate('service')">
+                <div class="ops-stat-lbl">${state.lang === 'hi' ? 'ओपन सर्विस टिकट' : 'Open Service Tickets'}</div>
+                <div class="ops-stat-val">${openTickets}</div>
+              </div>
+            </div>
+          </section>`;
+      })()}`;
   }
 
   // ==================== VIEW 2: CUSTOMER MASTER REGISTRY ====================
@@ -3089,8 +3250,119 @@
         invoices: [], amountLedger: [], expenses: [], installations: [], serviceTickets: [], waQueue: []
       });
       saveState(); closeModal(); render(); toast('All records cleared.');
+    },
+    handleGlobalSearch(rawQuery) {
+      const pop = document.getElementById('globalSearchPop');
+      if (!pop) return;
+      const q = String(rawQuery || '').trim().toLowerCase();
+      if (!q) {
+        pop.classList.remove('open');
+        pop.innerHTML = '';
+        return;
+      }
+      const hits = [];
+      state.customers.forEach(c => {
+        if ([c.name, c.phone, c.appNo, c.consumerNo, c.address].some(v => String(v || '').toLowerCase().includes(q))) {
+          hits.push({ icon: '👤', label: c.name, sub: `${c.capacityKw} kWp · ${c.phone || c.appNo || ''}`, tab: 'customer' });
+        }
+      });
+      state.quotations.forEach(qt => {
+        const cust = state.customers.find(c => c.id === qt.customerId);
+        if ([qt.id, cust ? cust.name : '', qt.systemType].some(v => String(v || '').toLowerCase().includes(q))) {
+          hits.push({ icon: '📄', label: `${qt.id} — ${cust ? cust.name : qt.customerId}`, sub: `${window.formatINR(qt.total)} · ${qt.systemType}`, tab: 'quotation' });
+        }
+      });
+      state.invoices.forEach(inv => {
+        const cust = state.customers.find(c => c.id === inv.customerId);
+        if ([inv.id, cust ? cust.name : ''].some(v => String(v || '').toLowerCase().includes(q))) {
+          hits.push({ icon: '🧾', label: `${inv.id} — ${cust ? cust.name : inv.customerId}`, sub: `${window.formatINR(inv.total)} · ${inv.status}`, tab: 'billing' });
+        }
+      });
+      state.products.forEach(p => {
+        if ([p.name, p.brand, p.category, p.hsn].some(v => String(v || '').toLowerCase().includes(q))) {
+          hits.push({ icon: '📦', label: p.name, sub: `Stock: ${p.stock} ${p.unit} · HSN ${p.hsn}`, tab: 'inventory' });
+        }
+      });
+      const shown = hits.slice(0, 8);
+      pop.innerHTML = shown.length
+        ? shown.map(h => `<button type="button" class="gs-hit" onclick="window.__AE.navigate('${h.tab}');document.getElementById('globalSearchPop')?.classList.remove('open');">
+            <span class="gs-hit-ic">${h.icon}</span>
+            <span class="gs-hit-txt"><strong>${window.esc(h.label)}</strong><small>${window.esc(h.sub)}</small></span>
+          </button>`).join('')
+        : `<div class="gs-empty">${state.lang === 'hi' ? 'कोई रिकॉर्ड नहीं मिला।' : 'No matching records found.'}</div>`;
+      pop.classList.add('open');
+    },
+    openAiAssistantModal() {
+      const m = computeMetrics();
+      const topPending = state.customers
+        .map(c => ({ c, due: Math.max(0, getCustomerQuote(c.id) - getCustomerReceived(c.id) - (Number(c.discount) || 0)) }))
+        .filter(x => x.due > 0)
+        .sort((a, b) => b.due - a.due)
+        .slice(0, 5);
+      const body = `
+        <div style="display:grid;gap:12px;">
+          <div style="background:#f0faf3;border:1px solid #bce4c7;border-radius:10px;padding:12px;">
+            <strong style="color:var(--green-800);display:block;margin-bottom:4px;">${state.lang === 'hi' ? 'लाइव बिजनेस सारांश' : 'Live Business Summary'}</strong>
+            <div style="font-size:13px;line-height:1.6;">
+              • ${state.lang === 'hi' ? 'कुल ग्राहक' : 'Total Customers'}: <b>${m.totalCustomers}</b> (${m.quotedClientsCount} ${state.lang === 'hi' ? 'कोटेशन' : 'quoted'})<br>
+              • ${state.lang === 'hi' ? 'कुल बिक्री (कोटेशन)' : 'Total Sales (Quoted)'}: <b>${window.formatINR(m.totalContract)}</b><br>
+              • ${state.lang === 'hi' ? 'कुल प्राप्त' : 'Total Received'}: <b>${window.formatINR(m.totalReceived)}</b> (${m.collectionPct}%)<br>
+              • ${state.lang === 'hi' ? 'कुल बकाया' : 'Pending Amount'}: <b style="color:var(--rose-600);">${window.formatINR(m.pendingAmount)}</b><br>
+              • ${state.lang === 'hi' ? 'लो स्टॉक आइटम' : 'Low Stock Items'}: <b>${m.lowStock.length}</b>
+            </div>
+          </div>
+          ${topPending.length ? `
+          <div>
+            <strong style="font-size:13px;color:var(--text);display:block;margin-bottom:6px;">${state.lang === 'hi' ? 'शीर्ष बकाया ग्राहक (फॉलो-अप करें)' : 'Top Pending Balances (Follow Up)'}</strong>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${topPending.map(x => `<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border:1px solid var(--border);border-radius:8px;font-size:12.5px;">
+                <span><strong>${window.esc(x.c.name)}</strong> (${x.c.capacityKw} kWp)</span>
+                <span style="font-weight:800;color:var(--rose-600);">${window.formatINR(x.due)}</span>
+              </div>`).join('')}
+            </div>
+          </div>` : ''}
+        </div>`;
+      openModal(
+        state.lang === 'hi' ? 'स्मार्ट बिजनेस असिस्टेंट' : 'Smart Business Assistant',
+        body,
+        `<button class="btn btn-outline" onclick="window.__AE.closeModal();window.__AE.navigate('whatsapp')">${state.lang === 'hi' ? 'WhatsApp फॉलो-अप' : 'WhatsApp Follow-Up'}</button>
+         <button class="btn btn-primary" onclick="window.__AE.closeModal();window.__AE.navigate('quotation')">${state.lang === 'hi' ? 'नया कोटेशन' : 'New Quotation'}</button>`,
+        'narrow'
+      );
+    },
+    openNotificationsModal() {
+      const m = computeMetrics();
+      const openSrv = state.serviceTickets.filter(x => x.status !== 'Resolved');
+      const items = [];
+      if (m.unquotedCount > 0) items.push({ t: `${m.unquotedCount} ${state.lang === 'hi' ? 'ग्राहकों का कोटेशन अभी लंबित है' : 'customers pending quotation'}`, tab: 'quotation', cls: 'amber' });
+      m.lowStock.forEach(p => items.push({ t: `${state.lang === 'hi' ? 'लो स्टॉक' : 'Low stock'}: ${p.name} (${p.stock} ${p.unit})`, tab: 'inventory', cls: 'red' }));
+      openSrv.forEach(s => items.push({ t: `${state.lang === 'hi' ? 'सर्विस टिकट' : 'Service ticket'} ${s.id}: ${s.issue}`, tab: 'service', cls: 'blue' }));
+      openModal(
+        state.lang === 'hi' ? 'अलर्ट व नोटिफिकेशन' : 'Alerts & Notifications',
+        items.length
+          ? `<div style="display:flex;flex-direction:column;gap:8px;">${items.map(i => `<button type="button" class="notif-row ${i.cls}" onclick="window.__AE.closeModal();window.__AE.navigate('${i.tab}')">${window.esc(i.t)} →</button>`).join('')}</div>`
+          : `<p style="margin:0;color:var(--green-800);font-weight:700;">✓ ${state.lang === 'hi' ? 'सभी काम अपडेट हैं!' : 'Everything is up to date!'}</p>`,
+        `<button class="btn btn-primary" onclick="window.__AE.closeModal()">${state.lang === 'hi' ? 'ठीक है' : 'Close'}</button>`,
+        'narrow'
+      );
+    },
+    refreshView() {
+      render();
+      toast(state.lang === 'hi' ? 'डैशबोर्ड रिफ्रेश हो गया!' : 'Dashboard refreshed!');
     }
   };
+
+  document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      const inp = document.getElementById('globalSearchInput');
+      if (inp) inp.focus();
+    }
+  });
+  document.addEventListener('click', e => {
+    const pop = document.getElementById('globalSearchPop');
+    if (pop && !e.target.closest('.global-search-wrap')) pop.classList.remove('open');
+  });
 
   window.addEventListener('resize', () => {
     if (window.innerWidth > 900 && sidebarMobileOpen) {

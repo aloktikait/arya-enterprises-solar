@@ -38,7 +38,7 @@
   --radius-pill: 999px;
 
   --sidebar-w: 248px;
-  --header-h: 159px;
+  --header-h: 102px;
   --transition: 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -73,85 +73,93 @@ a {
   min-height: 100vh;
 }
 
-/* Official Letterhead Header Bar */
+/* Exact Screenshot Illustrated Brand Banner */
 .brand-banner {
   position: relative;
+  height: var(--header-h);
   width: 100%;
-  background: #ffffff;
-  border-bottom: 3px solid var(--green-600);
+  background-color: #ffffff;
+  background-image:
+    linear-gradient(90deg, rgba(255,255,255,0.99) 0%, rgba(255,255,255,0.97) 58%, rgba(255,255,255,0.72) 72%, rgba(255,255,255,0.12) 86%, rgba(255,255,255,0.02) 100%),
+    url('assets/solar_house_banner.jpg');
+  background-repeat: no-repeat;
+  background-position: right 44%;
+  background-size: 100% 100%, auto 145%;
   box-shadow: 0 2px 10px rgba(8, 60, 20, 0.08);
   z-index: 40;
   overflow: hidden;
   flex-shrink: 0;
 }
 
-.brand-banner::after {
-  display: none;
-}
-
-.brand-banner-inner.brand-banner-letterhead {
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
-  width: 100%;
-  height: 156px;
-  padding: 0;
-  cursor: pointer;
-  background: #ffffff;
-}
-
-.brand-lh-img {
-  display: block;
+.brand-banner-inner {
+  position: relative;
+  z-index: 2;
   height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 4px 22px 14px 16px;
+  cursor: pointer;
+}
+
+.brand-logo-img {
+  height: 66px;
   width: auto;
-  max-width: 100%;
+  display: block;
+  flex-shrink: 0;
+  mix-blend-mode: multiply;
+}
+
+.brand-contact-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-left: 8px;
+  padding: 3px 10px;
+  background: rgba(255, 255, 255, 0.82);
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #14281b;
+  line-height: 1.2;
+}
+
+.brand-contact-stack .brand-contact-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.brand-contact-stack .brand-contact-icon {
+  width: 15px;
+  height: 15px;
+  font-size: 7.5px;
+  background: #0b6b29;
+  color: #fff;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
 }
 
-.lh-wing {
-  flex: 1 1 0;
-  min-width: 0;
+.brand-addr-txt {
+  max-width: 245px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.lh-wing-left {
-  background: linear-gradient(
-    to bottom,
-    #ffffff 0%,
-    #ffffff 61.5%,
-    #007334 62.5%,
-    #007031 72.5%,
-    #d0d912 73.8%,
-    #cfda17 79.4%,
-    #ffffff 80.5%,
-    #ffffff 100%
-  );
-}
-
-.lh-wing-right {
-  background: linear-gradient(
-    to bottom,
-    #ffffff 0%,
-    #ffffff 80.2%,
-    #4eb118 81.2%,
-    #54b91f 83.8%,
-    #d5d415 84.8%,
-    #d0d22d 86.4%,
-    #ffffff 87.3%,
-    #ffffff 100%
-  );
-}
-
-@media (max-width: 600px) {
-  .brand-banner-inner.brand-banner-letterhead {
-    height: auto;
-  }
-  .lh-wing {
-    display: none;
-  }
-  .brand-lh-img {
-    width: 100%;
-    height: auto;
-  }
+.brand-wave-svg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 18px;
+  z-index: 3;
+  pointer-events: none;
+  display: block;
 }
 
 .brand-logo-wrap {
@@ -2899,16 +2907,519 @@ table.q4-table.q4-editor-table td {
   }
 }
 
+/* ==================== EXACT SCREENSHOT ADDITIONS ==================== */
+.sidebar-avatar-img {
+  background: #ffffff;
+  padding: 2px;
+  overflow: hidden;
+}
+
+.sidebar-avatar-img svg {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: block;
+}
+
+/* Hide duplicate language button inside topbar since utility bar shows it */
+.topbar .lang-toggle {
+  display: none;
+}
+
+/* Top Utility Bar (Global Search + AI Assistant + Bell + Refresh + Lang) */
+.utility-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: #ffffff;
+  border: 1px solid #e2ebe5;
+  border-radius: var(--radius-md);
+  padding: 8px 14px;
+  box-shadow: var(--shadow-sm);
+  position: relative;
+  z-index: 30;
+}
+
+.global-search-wrap {
+  position: relative;
+  flex: 1;
+  max-width: 440px;
+}
+
+.global-search-wrap .gs-icon {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 13px;
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.global-search-wrap input {
+  width: 100%;
+  padding: 7px 12px 7px 34px;
+  border-radius: 9px;
+  border: 1px solid #dce6df;
+  background: #f4f7f5;
+  font-size: 12.5px;
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.global-search-wrap input:focus {
+  background: #ffffff;
+  border-color: var(--green-600);
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.12);
+}
+
+.global-search-pop {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: #ffffff;
+  border: 1px solid #d5e2d9;
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(8, 42, 16, 0.14);
+  padding: 6px;
+  z-index: 60;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.global-search-pop.open {
+  display: block;
+}
+
+.gs-hit {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease;
+}
+
+.gs-hit:hover {
+  background: var(--green-50);
+}
+
+.gs-hit-ic {
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.gs-hit-txt {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gs-hit-txt strong {
+  font-size: 12.5px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.gs-hit-txt small {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.gs-empty {
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.utility-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ai-assist-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border: none;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #0b6e29, #15803d);
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(11, 110, 41, 0.22);
+  transition: filter 0.15s ease, transform 0.12s ease;
+}
+
+.ai-assist-btn:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.util-icon-btn {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid #e1ebe4;
+  background: #ffffff;
+  color: #243b2c;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.util-icon-btn:hover {
+  background: var(--green-50);
+  border-color: #b7dec2;
+}
+
+.util-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #ffffff;
+}
+
+.util-lang-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px solid #d7e4dc;
+  background: #f8fbf9;
+  color: var(--green-800);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.util-lang-btn:hover {
+  background: var(--green-50);
+}
+
+.notif-row {
+  width: 100%;
+  border: 1px solid #e2ebe5;
+  border-left: 4px solid var(--green-600);
+  border-radius: 8px;
+  background: #f9fcfa;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.notif-row.amber { border-left-color: #f59e0b; background: #fffbeb; }
+.notif-row.red { border-left-color: #dc2626; background: #fef2f2; }
+.notif-row.blue { border-left-color: #2563eb; background: #eff6ff; }
+
+/* Green Mini Footer Inside Phone Preview */
+.phone-green-footer {
+  margin-top: auto;
+  background: linear-gradient(125deg, #065f24 0%, #15803d 65%, #37a826 100%);
+  border-radius: 12px;
+  padding: 8px 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: #ffffff;
+}
+
+.phone-green-footer .pgf-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.phone-green-footer .pgf-text span {
+  font-size: 9px;
+  opacity: 0.9;
+  font-weight: 600;
+}
+
+.phone-green-footer .pgf-text strong {
+  font-size: 10px;
+  font-weight: 800;
+  color: #d9f99d;
+}
+
+/* Live Operations & Finance Snapshot Card */
+.ops-snapshot-card {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 14px 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.ops-snapshot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.ops-snapshot-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.ops-snapshot-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ops-snapshot-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ops-stat-box {
+  background: #fafcfb;
+  border: 1px solid #e4ece7;
+  border-radius: 10px;
+  padding: 11px 14px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.12s ease;
+}
+
+.ops-stat-box:hover {
+  border-color: #9ed4ad;
+  background: #f2fbf5;
+  transform: translateY(-1px);
+}
+
+.ops-stat-lbl {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.ops-stat-val {
+  font-size: 16.5px;
+  font-weight: 900;
+  color: #14281b;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Full-Width Bottom Branded Solar Footer Banner */
+.app-footer-banner {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  background: #ffffff;
+  border-top: 1px solid #dce6df;
+  min-height: 76px;
+  overflow: hidden;
+  flex-shrink: 0;
+  box-shadow: 0 -2px 10px rgba(8, 52, 18, 0.05);
+}
+
+.afb-photo-wrap {
+  position: relative;
+  width: 240px;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.afb-photo-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.afb-photo-wrap::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 48%, #ffffff 100%);
+  pointer-events: none;
+}
+
+.afb-features {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-evenly;
+  padding: 10px 14px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.afb-feat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 4px;
+  padding: 0 14px;
+  border-left: 1px solid #dde7e0;
+  font-size: 11px;
+  font-weight: 800;
+  color: #133b22;
+  line-height: 1.2;
+}
+
+.afb-feat:first-child {
+  border-left: none;
+}
+
+.afb-cta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 28px 10px 44px;
+  background: linear-gradient(125deg, #065a21 0%, #0b7a2e 68%, #209e27 100%);
+  color: #ffffff;
+  clip-path: polygon(16% 0%, 100% 0%, 100% 100%, 0% 100%);
+  flex-shrink: 0;
+  border-left: 5px solid #84e22b;
+}
+
+.afb-cta-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.afb-top {
+  font-size: 13.5px;
+  font-style: italic;
+  font-weight: 700;
+  color: #f0fdf4;
+}
+
+.afb-main {
+  font-size: 18px;
+  font-style: italic;
+  font-weight: 900;
+  color: #a3f238;
+  white-space: nowrap;
+}
+
+@media (max-width: 1140px) {
+  .brand-contact-stack {
+    display: none;
+  }
+  .afb-photo-wrap {
+    width: 150px;
+  }
+  .afb-cta {
+    padding: 10px 18px 10px 30px;
+  }
+  .afb-main {
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 900px) {
+  :root {
+    --header-h: 80px;
+  }
+  .brand-banner-inner {
+    padding: 4px 12px 12px;
+    gap: 10px;
+  }
+  .brand-logo-img {
+    height: 48px;
+  }
+  .utility-bar {
+    flex-wrap: wrap;
+    padding: 8px 10px;
+  }
+  .global-search-wrap {
+    max-width: none;
+    min-width: 100%;
+  }
+  .utility-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .ops-snapshot-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .app-footer-banner {
+    flex-direction: column;
+  }
+  .afb-photo-wrap {
+    display: none;
+  }
+  .afb-features {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .afb-feat {
+    border-left: none;
+    padding: 6px 10px;
+  }
+  .afb-cta {
+    clip-path: none;
+    justify-content: center;
+    border-left: none;
+    border-top: 3px solid #84e22b;
+    padding: 10px 16px;
+  }
+}
+
 /* ==================== PRINT STYLES ==================== */
 @media print {
   .brand-banner,
   .sidebar,
   .sidebar-backdrop,
+  .utility-bar,
   .topbar,
   .section-toolbar,
   .no-print,
   .toast-container,
-  .app-footer {
+  .app-footer,
+  .app-footer-banner {
     display: none !important;
   }
   html, body {
