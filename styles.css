@@ -2584,7 +2584,8 @@ table.q4-table.q4-editor-table td {
   .lh-page {
     max-width: 100% !important;
     width: 100% !important;
-    max-height: 287mm !important;
+    height: auto !important;
+    min-height: 285mm !important;
     box-shadow: none !important;
     border: 2.5px solid #0b6e24 !important;
     page-break-inside: avoid !important;
@@ -2593,49 +2594,140 @@ table.q4-table.q4-editor-table td {
     break-after: avoid !important;
     display: flex !important;
     flex-direction: column !important;
+    overflow: visible !important;
   }
   .lh-header-img {
-    max-height: 44mm !important;
-    object-fit: contain !important;
+    width: 100% !important;
+    height: auto !important;
+    display: block !important;
     background: #ffffff !important;
   }
   .lh-footer-img {
-    max-height: 29mm !important;
-    object-fit: contain !important;
+    width: 100% !important;
+    height: auto !important;
+    display: block !important;
     background: #ffffff !important;
     margin-top: auto !important;
   }
   .lh-body {
-    padding: 3mm 4mm 2mm !important;
+    padding: 2.5mm 3.5mm 2mm !important;
   }
-  .lh-page table.q4-table tbody td {
-    padding: 5px 6px !important;
+  .lh-title-strip {
+    padding: 3px 8px !important;
+    margin-bottom: 4px !important;
+    font-size: 9.2px !important;
   }
-  .lh-page table.q4-table thead th {
-    padding: 5px 6px !important;
-    font-size: 9.8px !important;
-  }
-  .lh-page table.q4-table .q4-title {
+  .lh-title-strip .lh-doc-type {
     font-size: 10.6px !important;
   }
+  .lh-info-grid {
+    gap: 6px !important;
+    margin-bottom: 4px !important;
+  }
+  .lh-info-box {
+    padding: 4px 7px !important;
+    font-size: 9px !important;
+    line-height: 1.24 !important;
+  }
+  .lh-info-box .lh-buyer-name {
+    font-size: 10.4px !important;
+  }
+  .lh-tech-row {
+    font-size: 8.8px !important;
+    padding: 0 !important;
+  }
+  .lh-page table.q4-table thead th {
+    padding: 4px 5px !important;
+    font-size: 9.2px !important;
+  }
+  .lh-page table.q4-table tbody td {
+    padding: 4px 5px !important;
+    font-size: 9.2px !important;
+    line-height: 1.22 !important;
+  }
+  .lh-page table.q4-table .q4-title {
+    font-size: 9.9px !important;
+    line-height: 1.2 !important;
+  }
   .lh-page table.q4-table .q4-spec {
-    font-size: 9.4px !important;
+    font-size: 8.6px !important;
     margin-top: 1px !important;
+    line-height: 1.2 !important;
   }
   .lh-page table.q4-table .q4-dcr {
+    font-size: 8.3px !important;
+    margin-top: 1.5px !important;
+  }
+  .lh-words-bar {
+    margin-top: 4px !important;
+    padding: 3px 8px !important;
     font-size: 9px !important;
+  }
+  .lh-bottom-grid {
+    gap: 7px !important;
+    margin-top: 4px !important;
+  }
+  .lh-bank-box {
+    padding: 5px 7px !important;
+    gap: 6px !important;
+  }
+  .lh-bank-lines {
+    font-size: 8.6px !important;
+    line-height: 1.3 !important;
+  }
+  .lh-bank-lines .lh-bank-head {
+    font-size: 8.6px !important;
+    margin-bottom: 1px !important;
+  }
+  .lh-pnb-qr-card {
+    width: 78px !important;
+    padding: 2px 3px 2px !important;
+  }
+  .lh-pnb-qr-card .qr-svg-wrap svg,
+  .lh-pnb-qr-card .qr-svg-wrap img {
+    width: 66px !important;
+    height: 66px !important;
+  }
+  .lh-gst-box {
+    padding: 4px 7px !important;
+    font-size: 8.5px !important;
+    line-height: 1.2 !important;
+  }
+  .lh-slab-block {
+    padding-bottom: 2px !important;
+    margin-bottom: 2px !important;
+  }
+  .lh-grand-strip {
+    padding: 3.5px 7px !important;
+    font-size: 11px !important;
+    margin-top: 2px !important;
+  }
+  .lh-subsidy-strip {
+    padding: 2.5px 6px !important;
+    font-size: 8.2px !important;
+    margin-top: 2px !important;
+  }
+  .lh-tc-sign-row {
+    margin-top: 5px !important;
+    gap: 8px !important;
+  }
+  .lh-tc-box {
+    font-size: 7.9px !important;
+    line-height: 1.22 !important;
+  }
+  .lh-tc-box h4 {
+    font-size: 9px !important;
+  }
+  .lh-tc-box li {
+    margin-bottom: 0.5px !important;
+  }
+  .lh-tc-note {
+    font-size: 8.2px !important;
     margin-top: 2px !important;
   }
   .lh-sign-img {
-    max-height: 66px !important;
-  }
-  .lh-tc-box {
-    font-size: 8.1px !important;
-    line-height: 1.24 !important;
-  }
-  .lh-bank-lines {
-    font-size: 8.9px !important;
-    line-height: 1.32 !important;
+    max-height: 64px !important;
+    max-width: 118px !important;
   }
   .lh-title-strip,
   .lh-grand-strip,
