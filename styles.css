@@ -2174,6 +2174,52 @@ table.q4-table tfoot td {
   font-weight: 800;
 }
 
+/* Editable quotation builder: prevent column crushing & hide number spinners that hide typed digits */
+table.q4-table.q4-editor-table {
+  min-width: 900px;
+}
+
+table.q4-table.q4-editor-table th,
+table.q4-table.q4-editor-table td {
+  padding: 9px 7px;
+}
+
+.q4-qty-cell {
+  min-width: 88px;
+}
+
+.q4-input.q4-qty-in {
+  text-align: center;
+  font-size: 14px;
+  font-weight: 900;
+  color: #0b2e16;
+  background: #ffffff;
+  border: 1.5px solid #8eb89b;
+  padding: 6px 4px;
+  min-width: 62px;
+  line-height: 1.25;
+}
+
+.q4-input[type="number"]::-webkit-outer-spin-button,
+.q4-input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.q4-input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.q4-unit-in {
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  margin-top: 4px;
+  padding: 3px 4px;
+  color: #374151;
+}
+
 .q4-rate-auto {
   font-weight: 800;
   color: #1e3a8a;

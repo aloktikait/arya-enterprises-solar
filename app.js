@@ -1153,17 +1153,17 @@
             </div>
 
             <div class="q4-wrap">
-              <table class="q4-table">
+              <table class="q4-table q4-editor-table">
                 <thead>
                   <tr>
                     <th class="ctr" style="width:34px;">#</th>
-                    <th>Item Description &amp; Technical Specification (with DCR / Serial No.)</th>
-                    <th style="width:142px;">Make / Brand</th>
-                    <th class="ctr" style="width:94px;">HSN/SAC</th>
-                    <th class="ctr" style="width:74px;">Qty</th>
-                    <th class="num" style="width:92px;">Rate (₹)<br/><span style="font-weight:500;font-size:9.5px;opacity:.85;">Ex-GST Auto</span></th>
-                    <th class="ctr" style="width:68px;">GST%</th>
-                    <th class="num" style="width:118px;">Total (₹)<br/><span style="font-weight:500;font-size:9.5px;opacity:.85;">Final Incl. GST</span></th>
+                    <th style="min-width:260px;">Item Description &amp; Technical Specification (with DCR / Serial No.)</th>
+                    <th style="width:136px;">Make / Brand</th>
+                    <th class="ctr" style="width:100px;">HSN/SAC</th>
+                    <th class="ctr" style="width:94px;">Qty</th>
+                    <th class="num" style="width:90px;">Rate (₹)<br/><span style="font-weight:500;font-size:9.5px;opacity:.85;">Ex-GST Auto</span></th>
+                    <th class="ctr" style="width:72px;">GST%</th>
+                    <th class="num" style="width:124px;">Total (₹)<br/><span style="font-weight:500;font-size:9.5px;opacity:.85;">Final Incl. GST</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1187,11 +1187,11 @@
                         <input class="q4-input" value="${window.esc(it.make || '')}" oninput="window.__AE.updateQuoteRow(${idx}, 'make', this.value)" placeholder="Brand"/>
                       </td>
                       <td>
-                        <input class="q4-input" style="text-align:center;font-family:ui-monospace,monospace;font-weight:700;" value="${window.esc(it.hsn || '')}" oninput="window.__AE.updateQuoteRow(${idx}, 'hsn', this.value)" placeholder="HSN/SAC"/>
+                        <input class="q4-input" style="text-align:center;font-family:ui-monospace,monospace;font-weight:700;padding:6px 4px;" value="${window.esc(it.hsn || '')}" oninput="window.__AE.updateQuoteRow(${idx}, 'hsn', this.value)" placeholder="HSN/SAC"/>
                       </td>
-                      <td>
-                        <input class="q4-input" type="number" min="1" style="text-align:center;font-weight:700;" value="${calc.qty}" oninput="window.__AE.updateQuoteRow(${idx}, 'qty', this.value)"/>
-                        <input class="q4-input" style="text-align:center;font-size:10px;margin-top:3px;padding:2px 4px;" value="${window.esc(it.unit || 'PCS')}" oninput="window.__AE.updateQuoteRow(${idx}, 'unit', this.value)"/>
+                      <td class="q4-qty-cell">
+                        <input class="q4-input q4-qty-in" type="number" inputmode="numeric" min="1" step="1" aria-label="Quantity row ${idx + 1}" value="${calc.qty}" oninput="window.__AE.updateQuoteRow(${idx}, 'qty', this.value)"/>
+                        <input class="q4-input q4-unit-in" aria-label="Unit row ${idx + 1}" value="${window.esc(it.unit || 'PCS')}" oninput="window.__AE.updateQuoteRow(${idx}, 'unit', this.value)" placeholder="PCS"/>
                       </td>
                       <td class="num">
                         <span class="q4-rate-auto" id="q4_rate_${idx}">${calc.rateExGst.toLocaleString('en-IN')}</span>
