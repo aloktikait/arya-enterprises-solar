@@ -82,6 +82,14 @@
   let sidebarDesktopCollapsed = false; // starts visible on desktop (matching screenshot model); hamburger toggles!
   let sidebarMobileOpen = false;
   let quoteFormOpen = true;
+  let editingQuoteId = null;
+  let quoteDraftCustomerId = state.customers[0]?.id || '';
+  let quoteDraftType = 'HYBRID';
+  let quoteDraftKw = 2;
+  let quoteDraftPanelWatt = 545;
+  let quoteDraftDate = new Date().toISOString().slice(0, 10);
+  let quoteDraftDiscount = 0;
+  let quoteDraftItems = window.buildDefaultQuoteItems(2, 'HYBRID', 545, 4);
   let chartFilter = 'ALL'; // ALL | MONTH | YEAR
   let chartShowTotal = true;
   let customerSearch = '';
@@ -989,10 +997,102 @@
       </div>`;
   }
 
-  // ==================== VIEW 3: QUOTATION GENERATOR ====================
+  // ==================== HELPER: NORMALIZE QUOTATION TO 4 ROWS ====================
+  function ensureFourRowItems(q) {
+    if (q && Array.isArray(q.items) && q.items.length === 4) {
+      return q.items.map((it, idx) => Object.assign({
+        sr: idx + 1, unit: 'PCS', gstPct: idx === 3 ? 18 : 5, qty: 1,
+        dcrPrefix: idx === 0 ? '' : 'Serial No. / DCR: ', dcrCode: ''
+      }, it));
+    }
+    const kw = Number(q?.capacityKw) || 2;
+    const sysType = q?.systemType || 'ON-GRID';
+    const pwatt = Number(q?.panelWatt) || 545;
+    const pqty = Number(q?.panelQty) || Math.max(1, Math.ceil((kw * 1000) / pwatt));
+    const base = window.buildDefaultQuoteItems(kw, sysType, pwatt, pqty);
+    // If legacy quotation has a total, scale rows proportionally to match exact total
+    const legacyTotal = Number(q?.total) || 0;
+    const baseSum = base.reduce((s, r) => s + Number(r.total || 0), 0);
+    if (legacyTotal > 0 && baseSum > 0) {
+      let running = 0;
+      base.forEach((r, i) => {
+        if (i < base.length - 1) {
+          r.total = Math.round((r.total / baseSum) * legacyTotal);
+          running += r.total;
+        } else {
+          r.total = Math.max(0, legacyTotal - running);
+        }
+      });
+    }
+    return base;
+  }
+
+  function renderFourRowStaticTable(items, discount = 0) {
+    let sumTaxable = 0, sumGst = 0, sumTotal = 0;
+    const rowsHtml = items.map((it, idx) => {
+      const c = window.calcQuoteItemReverseGst(it);
+      sumTaxable += c.taxableTotal;
+      sumGst += c.gstAmount;
+      sumTotal += c.total;
+      const dcrText = (it.dcrCode || '').trim();
+      return `<tr>
+        <td class="ctr"><strong>${idx + 1}</strong></td>
+        <td>
+          <div class="q4-title">${window.esc(it.title)}</div>
+          ${it.spec ? `<div class="q4-spec">${window.esc(it.spec)}</div>` : ''}
+          ${dcrText ? `<div class="q4-dcr">${window.esc(it.dcrPrefix || '')}${window.esc(dcrText)}</div>` : ''}
+        </td>
+        <td>${window.esc(it.make || '—')}</td>
+        <td class="ctr" style="font-family:ui-monospace,monospace;font-weight:700;">${window.esc(it.hsn || '—')}</td>
+        <td class="ctr"><strong>${c.qty} ${window.esc(it.unit || 'PCS')}</strong></td>
+        <td class="num">${c.rateExGst.toLocaleString('en-IN')}</td>
+        <td class="ctr">${c.gstPct}%</td>
+        <td class="num q4-total-val">${c.total.toLocaleString('en-IN')}</td>
+      </tr>`;
+    }).join('');
+    const disc = Math.max(0, Math.round(Number(discount) || 0));
+    const grand = Math.max(0, sumTotal - disc);
+    const halfGst = Math.round(sumGst / 2);
+
+    return `
+      <div class="q4-wrap">
+        <table class="q4-table">
+          <thead>
+            <tr>
+              <th class="ctr" style="width:36px;">#</th>
+              <th>Item Description &amp; Technical Specification</th>
+              <th style="width:128px;">Make / Brand</th>
+              <th class="ctr" style="width:86px;">HSN/SAC</th>
+              <th class="ctr" style="width:68px;">Qty</th>
+              <th class="num" style="width:86px;">Rate (₹)</th>
+              <th class="ctr" style="width:54px;">GST%</th>
+              <th class="num" style="width:98px;">Total (₹)</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+          <tfoot>
+            <tr>
+              <td colspan="5" style="font-weight:700;font-size:11px;color:#374151;">
+                Taxable Value: ${window.formatINR(sumTaxable)} &nbsp;|&nbsp; CGST: ${window.formatINR(halfGst)} &nbsp;|&nbsp; SGST: ${window.formatINR(sumGst - halfGst)} &nbsp;|&nbsp; Total GST: ${window.formatINR(sumGst)}
+                ${disc > 0 ? ` &nbsp;|&nbsp; Discount: − ${window.formatINR(disc)}` : ''}
+              </td>
+              <td colspan="2" class="num" style="font-size:12px;">Grand Total (Incl. GST)</td>
+              <td class="num" style="font-size:14px;color:#0b5d1e;">${window.formatINR(grand)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>`;
+  }
+
+  // ==================== VIEW 3: QUOTATION GENERATOR (EXACT 4-ROW REFERENCE FORMAT) ====================
   function renderQuotation() {
+    if (!quoteDraftCustomerId && state.customers[0]) quoteDraftCustomerId = state.customers[0].id;
+    const sumInit = quoteDraftItems.reduce((s, it) => s + window.calcQuoteItemReverseGst(it).total, 0);
+    const grandInit = Math.max(0, sumInit - Number(quoteDraftDiscount || 0));
+
     return `
       ${renderTopbar(t('quote.title'), 'quotation', `
+        <button class="btn btn-sm btn-soft-green" onclick="window.__AE.openQrPayModal()">💳 ${state.lang === 'hi' ? 'ऑनलाइन QR' : 'QR Pay'}</button>
         <button class="btn btn-sm ${quoteFormOpen ? 'btn-outline' : 'btn-primary'}" onclick="window.__AE.toggleQuoteForm()">
           ${quoteFormOpen ? t('quote.hideConfig') : t('quote.showConfig')}
         </button>
@@ -1000,85 +1100,135 @@
 
       ${quoteFormOpen ? `
       <div class="card">
-        <div class="card-head-green"><h3>☀ Solar System & Battery Configurator</h3></div>
+        <div class="card-head-green">
+          <h3>☀ ${editingQuoteId ? `Edit Quotation — ${editingQuoteId}` : '4-Row Solar Quotation Builder (Reverse GST Calculator)'}</h3>
+          <div style="display:flex;gap:6px;align-items:center;">
+            ${editingQuoteId ? `<button type="button" class="view-all-link" onclick="window.__AE.resetQuoteDraft()">+ New Blank</button>` : ''}
+            <button type="button" class="view-all-link" onclick="window.__AE.loadRefSampleQuote()">Load Sample (₹2,25,000)</button>
+          </div>
+        </div>
         <div class="card-body">
           <form id="quoteForm" onsubmit="window.__AE.saveQuotation(event)">
-            <div class="form-grid">
+            <div class="form-grid cols-4" style="margin-bottom:12px;">
               <div class="form-group">
                 <label>${t('quote.selectCustomer')}</label>
                 <select class="form-control" id="qf_customer" onchange="window.__AE.autofillQuoteCustomer(this.value)" required>
-                  ${state.customers.map(c => `<option value="${c.id}">${window.esc(c.name)} (${c.capacityKw} kWp)</option>`).join('')}
+                  ${state.customers.map(c => `<option value="${c.id}" ${c.id === quoteDraftCustomerId ? 'selected' : ''}>${window.esc(c.name)} (${c.capacityKw} kWp)</option>`).join('')}
                 </select>
               </div>
               <div class="form-group">
                 <label>${t('quote.systemType')}</label>
-                <select class="form-control" id="qf_type" onchange="window.__AE.recalcQuote()">
-                  <option value="ON-GRID">ON-GRID</option>
-                  <option value="HYBRID">HYBRID</option>
-                  <option value="OFF-GRID">OFF-GRID</option>
+                <select class="form-control" id="qf_type" onchange="window.__AE.applyQuotePreset()">
+                  ${['HYBRID', 'ON-GRID', 'OFF-GRID'].map(tp => `<option value="${tp}" ${quoteDraftType === tp ? 'selected' : ''}>${tp}</option>`).join('')}
                 </select>
               </div>
               <div class="form-group">
                 <label>${t('quote.capacityKw')}</label>
-                <input class="form-control" id="qf_kw" type="number" step="0.5" min="1" max="50" value="3" oninput="window.__AE.recalcQuote(true)"/>
+                <input class="form-control" id="qf_kw" type="number" step="0.5" min="1" max="50" value="${quoteDraftKw}" onchange="window.__AE.applyQuotePreset()"/>
               </div>
               <div class="form-group">
                 <label>${t('quote.panelWatt')}</label>
-                <select class="form-control" id="qf_pwatt" onchange="window.__AE.recalcQuote(true)">
-                  <option value="540">540W Mono PERC</option>
-                  <option value="545">545W TOPCon</option>
-                  <option value="550">550W Bifacial</option>
-                  <option value="580">580W TOPCon</option>
+                <select class="form-control" id="qf_pwatt" onchange="window.__AE.applyQuotePreset()">
+                  ${[540, 545, 550, 580].map(w => `<option value="${w}" ${Number(quoteDraftPanelWatt) === w ? 'selected' : ''}>${w}Wp Mono / Bifacial</option>`).join('')}
                 </select>
               </div>
               <div class="form-group">
-                <label>${t('quote.panelQty')}</label>
-                <input class="form-control" id="qf_pqty" type="number" min="1" value="6" oninput="window.__AE.recalcQuote(false)"/>
-              </div>
-              <div class="form-group">
-                <label>${t('quote.ratePerKw')}</label>
-                <input class="form-control" id="qf_rate" type="number" min="1000" value="72000" oninput="window.__AE.recalcQuote()"/>
-              </div>
-              <div class="form-group">
-                <label>${t('quote.gstRate')}</label>
-                <select class="form-control" id="qf_gst" onchange="window.__AE.recalcQuote()">
-                  <option value="12">12% (Solar Composite)</option>
-                  <option value="18">18%</option>
-                  <option value="5">5%</option>
-                </select>
+                <label>${t('date')}</label>
+                <input class="form-control" id="qf_date" type="date" value="${quoteDraftDate}" onchange="window.__AE.setQuoteMeta('date', this.value)"/>
               </div>
               <div class="form-group">
                 <label>${t('quote.discountRs')}</label>
-                <input class="form-control" id="qf_disc" type="number" min="0" value="5000" oninput="window.__AE.recalcQuote()"/>
+                <input class="form-control" id="qf_disc" type="number" min="0" value="${quoteDraftDiscount}" oninput="window.__AE.setQuoteMeta('discount', this.value)"/>
               </div>
-              <div class="form-group" style="justify-content:center;">
-                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:16px;">
-                  <input type="checkbox" id="qf_bat_on" onchange="window.__AE.recalcQuote()"/>
-                  <span>${t('quote.includeBattery')}</span>
-                </label>
+              <div class="form-group span-2">
+                <label>${state.lang === 'hi' ? 'सीधे फाइनल कुल राशि (GST सहित ₹) सेट करें (4 रो ऑटो-सेट)' : 'Quick Set Final Grand Total (Incl. GST ₹) — Auto-distributes across 4 rows'}</label>
+                <div style="display:flex;gap:6px;">
+                  <input class="form-control" id="qf_target_total" type="number" min="0" value="${grandInit}" placeholder="e.g. 225000"/>
+                  <button type="button" class="btn btn-sm btn-soft-green" onclick="window.__AE.scaleQuoteToTargetTotal()">⚡ Apply Total</button>
+                </div>
               </div>
             </div>
 
-            <div id="qf_battery_box" style="display:none;margin-top:12px;padding:12px;background:#f4fbf6;border:1px dashed #8bc79c;border-radius:10px;">
-              <div class="form-grid cols-4">
-                <div class="form-group"><label>${t('quote.batteryAh')}</label><input class="form-control" id="qf_bah" type="number" value="150" oninput="window.__AE.recalcQuote()"/></div>
-                <div class="form-group"><label>${t('quote.batteryVolt')}</label><select class="form-control" id="qf_bvolt" onchange="window.__AE.recalcQuote()"><option value="12">12V</option><option value="24">24V</option><option value="48" selected>48V</option></select></div>
-                <div class="form-group"><label>${t('quote.batteryCount')}</label><input class="form-control" id="qf_bcount" type="number" min="1" value="2" oninput="window.__AE.recalcQuote()"/></div>
-                <div class="form-group"><label>${t('quote.batteryUnitPrice')}</label><input class="form-control" id="qf_bprice" type="number" value="14200" oninput="window.__AE.recalcQuote()"/></div>
-              </div>
-              <div id="qf_bat_summary" style="margin-top:8px;font-size:12px;font-weight:700;color:var(--green-800);"></div>
+            <div class="alert-banner info" style="margin-bottom:10px;padding:8px 12px;font-size:12px;">
+              <div>💡 <strong>Reverse GST Mode:</strong> ${state.lang === 'hi'
+                ? 'हर रो में अपना <strong>Final Total (₹)</strong> (GST के बाद) टाइप करें — <strong>Rate (₹)</strong> और <strong>GST राशि</strong> अपने आप कट कर निकल आएगी। हरे बॉक्स में <strong>DCR कोड / Serial No.</strong> और <strong>HSN/SAC</strong> लिखें—प्रिंट पर बिल्कुल यही 4 रो छपेंगी!'
+                : 'Type your final <strong>Total (₹)</strong> (incl. GST) on each row — unit <strong>Rate (₹)</strong> (ex-GST) &amp; <strong>GST split</strong> calculate automatically. Enter <strong>DCR Code / Serial No.</strong> &amp; <strong>HSN/SAC</strong> below — printed exactly in this 4-row format!'}</div>
+            </div>
+
+            <div class="q4-wrap">
+              <table class="q4-table">
+                <thead>
+                  <tr>
+                    <th class="ctr" style="width:34px;">#</th>
+                    <th>Item Description &amp; Technical Specification (with DCR / Serial No.)</th>
+                    <th style="width:142px;">Make / Brand</th>
+                    <th class="ctr" style="width:94px;">HSN/SAC</th>
+                    <th class="ctr" style="width:74px;">Qty</th>
+                    <th class="num" style="width:92px;">Rate (₹)<br/><span style="font-weight:500;font-size:9.5px;opacity:.85;">Ex-GST Auto</span></th>
+                    <th class="ctr" style="width:68px;">GST%</th>
+                    <th class="num" style="width:118px;">Total (₹)<br/><span style="font-weight:500;font-size:9.5px;opacity:.85;">Final Incl. GST</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${quoteDraftItems.map((it, idx) => {
+                    const calc = window.calcQuoteItemReverseGst(it);
+                    const dcrPlaceholder = idx === 0
+                      ? 'DCR Code e.g. DCR-ALMM-2026-WAA-545WP'
+                      : idx === 1
+                        ? 'Inverter Serial / DCR No.'
+                        : idx === 2
+                          ? 'Battery Serial / DCR No.'
+                          : 'Structure / Ref Code (optional)';
+                    return `<tr>
+                      <td class="ctr"><strong>${idx + 1}</strong></td>
+                      <td>
+                        <input class="q4-input title-in" value="${window.esc(it.title)}" oninput="window.__AE.updateQuoteRow(${idx}, 'title', this.value)" placeholder="Item Title"/>
+                        <input class="q4-input spec-in" value="${window.esc(it.spec || '')}" oninput="window.__AE.updateQuoteRow(${idx}, 'spec', this.value)" placeholder="Technical specification"/>
+                        <input class="q4-input dcr-in" value="${window.esc(it.dcrCode || '')}" oninput="window.__AE.updateQuoteRow(${idx}, 'dcrCode', this.value)" placeholder="${dcrPlaceholder}"/>
+                      </td>
+                      <td>
+                        <input class="q4-input" value="${window.esc(it.make || '')}" oninput="window.__AE.updateQuoteRow(${idx}, 'make', this.value)" placeholder="Brand"/>
+                      </td>
+                      <td>
+                        <input class="q4-input" style="text-align:center;font-family:ui-monospace,monospace;font-weight:700;" value="${window.esc(it.hsn || '')}" oninput="window.__AE.updateQuoteRow(${idx}, 'hsn', this.value)" placeholder="HSN/SAC"/>
+                      </td>
+                      <td>
+                        <input class="q4-input" type="number" min="1" style="text-align:center;font-weight:700;" value="${calc.qty}" oninput="window.__AE.updateQuoteRow(${idx}, 'qty', this.value)"/>
+                        <input class="q4-input" style="text-align:center;font-size:10px;margin-top:3px;padding:2px 4px;" value="${window.esc(it.unit || 'PCS')}" oninput="window.__AE.updateQuoteRow(${idx}, 'unit', this.value)"/>
+                      </td>
+                      <td class="num">
+                        <span class="q4-rate-auto" id="q4_rate_${idx}">${calc.rateExGst.toLocaleString('en-IN')}</span>
+                        <span class="q4-gst-split" id="q4_tax_${idx}">Tax: ${calc.gstAmount.toLocaleString('en-IN')}</span>
+                      </td>
+                      <td>
+                        <select class="q4-input" style="padding:5px 3px;font-weight:700;text-align:center;" onchange="window.__AE.updateQuoteRow(${idx}, 'gstPct', this.value)">
+                          ${[0, 5, 12, 18, 28].map(g => `<option value="${g}" ${Number(calc.gstPct) === g ? 'selected' : ''}>${g}%</option>`).join('')}
+                        </select>
+                      </td>
+                      <td class="num">
+                        <input class="q4-input num-in" type="number" min="0" value="${calc.total}" oninput="window.__AE.updateQuoteRow(${idx}, 'total', this.value)" placeholder="0"/>
+                        <span class="q4-gst-split" id="q4_base_${idx}">Base: ${calc.taxableTotal.toLocaleString('en-IN')}</span>
+                      </td>
+                    </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
             </div>
 
             <div class="config-summary-bar" style="margin-top:14px;">
               <div class="csb-item"><span>${t('quote.taxableVal')}</span><strong id="qs_taxable">₹ 0</strong></div>
-              <div class="csb-item"><span>${t('quote.gstVal')}</span><strong id="qs_gst">₹ 0</strong></div>
+              <div class="csb-item"><span>${t('quote.gstVal')} (CGST+SGST)</span><strong id="qs_gst">₹ 0</strong></div>
               <div class="csb-item"><span>${t('quote.grossTotal')}</span><strong id="qs_total">₹ 0</strong></div>
               <div class="csb-item"><span>${t('quote.subsidyEst')}</span><strong id="qs_subsidy" style="color:var(--green-700);">− ₹ 0</strong></div>
               <div class="csb-item"><span>${t('quote.netPayable')}</span><strong id="qs_net" style="color:var(--blue-600);">₹ 0</strong></div>
             </div>
 
-            <div style="margin-top:12px;display:flex;justify-content:flex-end;">
-              <button type="submit" class="btn btn-primary">💾 ${t('quote.saveQuote')}</button>
+            <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:11.5px;color:var(--text-muted);">Row 3 Battery को On-Grid में न देना हो तो उसका Total <strong>0</strong> कर दें।</span>
+              <div style="display:flex;gap:8px;">
+                <button type="button" class="btn btn-outline" onclick="window.__AE.previewDraftQuotation()">👁 Preview A4 Print</button>
+                <button type="submit" class="btn btn-primary">💾 ${editingQuoteId ? `Update ${editingQuoteId}` : t('quote.saveQuote')}</button>
+              </div>
             </div>
           </form>
         </div>
@@ -1092,7 +1242,7 @@
                 <th>Quote ID</th>
                 <th>${t('customer.colName')}</th>
                 <th>${t('date')}</th>
-                <th>System</th>
+                <th>System &amp; DCR / Serial</th>
                 <th class="num">Total (₹)</th>
                 <th class="num">Subsidy (₹)</th>
                 <th>${t('actions')}</th>
@@ -1101,17 +1251,24 @@
             <tbody>
               ${state.quotations.map(q => {
                 const c = state.customers.find(x => x.id === q.customerId) || { name: q.customerId, phone: '' };
-                const waMsg = `Namaste ${c.name}, Arya Enterprises Solar Quotation ${q.id} for ${q.capacityKw} kWp ${q.systemType} system: Total ${window.formatINR(q.total)}, Est. PM Surya Ghar Subsidy ${window.formatINR(window.getPMSubsidy(q.capacityKw))}. Contact: ${state.business.phone}`;
+                const items = ensureFourRowItems(q);
+                const panelDcr = items[0]?.dcrCode ? `DCR: ${items[0].dcrCode}` : '';
+                const waMsg = `Namaste ${c.name}, Arya Enterprises Solar Quotation ${q.id} for ${q.capacityKw} kWp ${q.systemType} system: Total ${window.formatINR(q.total)}, Est. PM Surya Ghar Subsidy ${window.formatINR(window.getPMSubsidy(q.capacityKw))}. ${panelDcr ? panelDcr + '. ' : ''}Contact: ${state.business.phone}`;
                 const waUrl = safeWaLink(c.phone, waMsg);
                 return `<tr>
                   <td><strong>${q.id}</strong></td>
                   <td><div style="font-weight:800;">${window.esc(c.name)}</div><div style="font-size:11px;color:var(--text-muted);">${window.isValidPhone(c.phone) ? c.phone : '⚠ Invalid phone'}</div></td>
                   <td>${window.formatDisplayDate(q.date)}</td>
-                  <td><span class="badge badge-green">${q.capacityKw} kWp ${q.systemType}</span><div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${q.panelQty} × ${q.panelWatt}W</div></td>
+                  <td>
+                    <span class="badge badge-green">${q.capacityKw} kWp ${q.systemType}</span>
+                    <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">4-Row Format (${items[0]?.qty || q.panelQty} PCS Panel)</div>
+                    ${panelDcr ? `<div style="font-family:ui-monospace,monospace;font-size:10.5px;font-weight:700;color:#0b5d1e;">${window.esc(panelDcr)}</div>` : ''}
+                  </td>
                   <td class="num"><strong>${window.formatINR(q.total)}</strong></td>
                   <td class="num" style="color:var(--green-700);font-weight:700;">${window.formatINR(window.getPMSubsidy(q.capacityKw))}</td>
                   <td style="white-space:nowrap;">
                     <button class="btn btn-xs btn-outline" onclick="window.__AE.printQuotation('${q.id}')">🖨 A4 PDF</button>
+                    <button class="btn btn-xs btn-soft-amber" onclick="window.__AE.editQuotation('${q.id}')">Edit</button>
                     <button class="btn btn-xs btn-soft-blue" onclick="window.__AE.convertQuoteToInvoice('${q.id}')">→ Invoice</button>
                     ${waUrl
                       ? `<a class="btn btn-xs btn-soft-green" href="${waUrl}" target="_blank" rel="noopener">WhatsApp</a>`
@@ -2052,67 +2209,88 @@
     );
   }
 
-  // ==================== QUOTATION CALCULATOR LOGIC ====================
-  function recalcQuote(autoPanels) {
-    const kwEl = document.getElementById('qf_kw');
-    if (!kwEl) return;
-    const kw = Number(kwEl.value) || 0;
-    const pwatt = Number(document.getElementById('qf_pwatt').value) || 540;
-    const pqtyEl = document.getElementById('qf_pqty');
-    if (autoPanels) pqtyEl.value = Math.max(1, Math.ceil((kw * 1000) / pwatt));
-    const rate = Number(document.getElementById('qf_rate').value) || 0;
-    const gstRate = Number(document.getElementById('qf_gst').value) || 12;
-    const disc = Number(document.getElementById('qf_disc').value) || 0;
-    const batOn = document.getElementById('qf_bat_on').checked;
-    document.getElementById('qf_battery_box').style.display = batOn ? 'block' : 'none';
-    let batTotal = 0;
-    if (batOn) {
-      const ah = Number(document.getElementById('qf_bah').value) || 150;
-      const v = Number(document.getElementById('qf_bvolt').value) || 48;
-      const cnt = Number(document.getElementById('qf_bcount').value) || 1;
-      const pr = Number(document.getElementById('qf_bprice').value) || 0;
-      batTotal = cnt * pr;
-      const backupHrs = ((ah * v * 0.7) / 400).toFixed(1);
-      document.getElementById('qf_bat_summary').textContent = `Battery Total (incl. GST): ${window.formatINR(batTotal)} · Est. Backup @ 400W load: ~${backupHrs} hrs`;
-    }
-    const gross = Math.max(0, Math.round(kw * rate + batTotal - disc));
-    const taxable = Math.round(gross / (1 + gstRate / 100));
-    const gstAmt = gross - taxable;
-    const subsidy = window.getPMSubsidy(kw);
-    document.getElementById('qs_taxable').textContent = window.formatINR(taxable);
-    document.getElementById('qs_gst').textContent = window.formatINR(gstAmt);
-    document.getElementById('qs_total').textContent = window.formatINR(gross);
+  // ==================== 4-ROW REVERSE-GST QUOTATION LOGIC ====================
+  function recalcQuote() {
+    if (!document.getElementById('qs_total')) return;
+    let sumTaxable = 0, sumGst = 0, sumTotal = 0;
+    quoteDraftItems.forEach((it, idx) => {
+      const c = window.calcQuoteItemReverseGst(it);
+      sumTaxable += c.taxableTotal;
+      sumGst += c.gstAmount;
+      sumTotal += c.total;
+      const rateEl = document.getElementById(`q4_rate_${idx}`);
+      const taxEl = document.getElementById(`q4_tax_${idx}`);
+      const baseEl = document.getElementById(`q4_base_${idx}`);
+      if (rateEl) rateEl.textContent = c.rateExGst.toLocaleString('en-IN');
+      if (taxEl) taxEl.textContent = `Tax: ${c.gstAmount.toLocaleString('en-IN')}`;
+      if (baseEl) baseEl.textContent = `Base: ${c.taxableTotal.toLocaleString('en-IN')}`;
+    });
+    const disc = Math.max(0, Math.round(Number(quoteDraftDiscount) || 0));
+    const grand = Math.max(0, sumTotal - disc);
+    const subsidy = window.getPMSubsidy(quoteDraftKw);
+    const half = Math.round(sumGst / 2);
+    document.getElementById('qs_taxable').textContent = window.formatINR(sumTaxable);
+    document.getElementById('qs_gst').textContent = `${window.formatINR(sumGst)} (${window.formatINR(half)}+${window.formatINR(sumGst - half)})`;
+    document.getElementById('qs_total').textContent = window.formatINR(grand);
     document.getElementById('qs_subsidy').textContent = '− ' + window.formatINR(subsidy);
-    document.getElementById('qs_net').textContent = window.formatINR(Math.max(0, gross - subsidy));
+    document.getElementById('qs_net').textContent = window.formatINR(Math.max(0, grand - subsidy));
+    const tgtEl = document.getElementById('qf_target_total');
+    if (tgtEl && document.activeElement !== tgtEl) tgtEl.value = grand;
   }
 
   function saveQuotation(e) {
     e.preventDefault();
-    const customerId = document.getElementById('qf_customer').value;
-    const kw = Number(document.getElementById('qf_kw').value) || 3;
-    const pwatt = Number(document.getElementById('qf_pwatt').value) || 540;
-    const pqty = Number(document.getElementById('qf_pqty').value) || 6;
-    const rate = Number(document.getElementById('qf_rate').value) || 72000;
-    const gstRate = Number(document.getElementById('qf_gst').value) || 12;
-    const disc = Number(document.getElementById('qf_disc').value) || 0;
-    const batOn = document.getElementById('qf_bat_on').checked;
-    const batCnt = batOn ? Number(document.getElementById('qf_bcount').value) || 0 : 0;
-    const batPr = batOn ? Number(document.getElementById('qf_bprice').value) || 0 : 0;
-    const total = Math.max(0, Math.round(kw * rate + batCnt * batPr - disc));
-    const taxable = Math.round(total / (1 + gstRate / 100));
-    const id = 'QTN-' + String(state.quotations.length + 1).padStart(3, '0');
-    state.quotations.push({
-      id, customerId, date: new Date().toISOString().slice(0, 10),
-      systemType: document.getElementById('qf_type').value,
-      capacityKw: kw, panelWatt: pwatt, panelQty: pqty, ratePerKw: rate,
-      includeBattery: batOn, batteryAh: Number(document.getElementById('qf_bah').value) || 150,
-      batteryVolt: Number(document.getElementById('qf_bvolt').value) || 48,
-      batteryCount: batCnt, batteryPrice: batPr, gstRate, discount: disc,
-      taxable, gstAmount: total - taxable, total
+    const customerId = document.getElementById('qf_customer').value || quoteDraftCustomerId;
+    const kw = Number(quoteDraftKw) || 2;
+    const pwatt = Number(quoteDraftPanelWatt) || 545;
+    const disc = Math.max(0, Math.round(Number(quoteDraftDiscount) || 0));
+    const items = quoteDraftItems.map((it, idx) => Object.assign({}, it, {
+      sr: idx + 1,
+      qty: Math.max(1, Number(it.qty) || 1),
+      gstPct: Math.max(0, Number(it.gstPct) || 0),
+      total: Math.max(0, Math.round(Number(it.total) || 0))
+    }));
+    let taxable = 0, gstAmount = 0, sumTotal = 0;
+    items.forEach(it => {
+      const c = window.calcQuoteItemReverseGst(it);
+      taxable += c.taxableTotal;
+      gstAmount += c.gstAmount;
+      sumTotal += c.total;
     });
+    const total = Math.max(0, sumTotal - disc);
+    const effGst = taxable > 0 ? Math.round((gstAmount / taxable) * 100) : 5;
+
+    const record = {
+      id: editingQuoteId || ('QTN-' + String(state.quotations.length + 1).padStart(3, '0')),
+      customerId,
+      date: quoteDraftDate || new Date().toISOString().slice(0, 10),
+      systemType: quoteDraftType,
+      capacityKw: kw,
+      panelWatt: pwatt,
+      panelQty: items[0].qty,
+      ratePerKw: kw > 0 ? Math.round(total / kw) : 0,
+      includeBattery: Number(items[2].total) > 0,
+      batteryCount: Number(items[2].total) > 0 ? items[2].qty : 0,
+      gstRate: effGst,
+      discount: disc,
+      taxable,
+      gstAmount,
+      total,
+      items
+    };
+
+    if (editingQuoteId) {
+      const idx = state.quotations.findIndex(x => x.id === editingQuoteId);
+      if (idx >= 0) state.quotations[idx] = record;
+      toast(`Quotation ${record.id} updated!`);
+      editingQuoteId = null;
+    } else {
+      state.quotations.push(record);
+      toast(`Quotation ${record.id} saved!`);
+    }
     const cust = state.customers.find(c => c.id === customerId);
     if (cust) { cust.quoteAmount = total; cust.discount = disc; }
-    saveState(); render(); toast(`Quotation ${id} saved!`);
+    saveState(); render();
   }
 
   // ==================== CSV EXPORT / SMART IMPORT ====================
@@ -2290,21 +2468,52 @@
        <button class="btn btn-primary" onclick="window.print()">🖨 ${t('print')}</button>`, 'wide');
   }
 
+  function previewDraftQuotation() {
+    const c = state.customers.find(x => x.id === (document.getElementById('qf_customer')?.value || quoteDraftCustomerId)) || { name: 'Customer', phone: '', address: '' };
+    const b = state.business;
+    const items = quoteDraftItems;
+    const sumTotal = items.reduce((s, it) => s + window.calcQuoteItemReverseGst(it).total, 0);
+    const total = Math.max(0, sumTotal - Number(quoteDraftDiscount || 0));
+    const sub = window.getPMSubsidy(quoteDraftKw);
+    const net = Math.max(0, total - sub);
+    printDocModal(`Quotation Preview (${editingQuoteId || 'DRAFT'})`, `
+      <div class="a4-header"><div><strong style="font-size:18px;color:var(--green-800);">${window.esc(b.name)}</strong><br/>${window.esc(b.address)} · ${window.esc(b.phone)} · GSTIN: ${window.esc(b.gstin)}</div><div style="text-align:right;"><strong>QUOTATION: ${editingQuoteId || 'DRAFT'}</strong><br/>Date: ${window.formatDisplayDate(quoteDraftDate)}</div></div>
+      <p><strong>To:</strong> ${window.esc(c.name)} (${window.esc(c.phone || '—')}) · ${window.esc(c.address || '')}</p>
+      ${renderFourRowStaticTable(items, quoteDraftDiscount)}
+      <div style="display:flex;justify-content:space-between;gap:12px;margin-top:8px;padding:7px 11px;border:1px solid #cce3d2;border-radius:6px;background:#f7fcf8;font-size:12px;">
+        <span>Estimated PM Surya Ghar Subsidy (Direct DBT): <strong style="color:var(--green-700);">− ${window.formatINR(sub)}</strong></span>
+        <span>Net Effective Cost After Subsidy: <strong style="color:var(--blue-600);">${window.formatINR(net)}</strong></span>
+      </div>
+      <div class="qr-mini-inline">
+        <div class="qr-thumb">${buildQrHtml(Math.round(total * 0.1), `${c.name} Solar Booking`)}</div>
+        <div style="font-size:11.5px;line-height:1.5;">
+          <strong style="color:var(--green-800);">Scan to Pay Online (Booking / Advance via UPI)</strong><br/>
+          Bank: <strong>${window.esc(b.bankName || '—')}</strong> · A/c: <strong>${window.esc(b.accountNo || '—')}</strong> · IFSC: <strong>${window.esc(b.ifsc || '—')}</strong><br/>
+          ${b.upiId ? `UPI ID: <strong>${window.esc(b.upiId)}</strong>` : 'Add your real UPI ID in Settings for instant scan-to-pay.'}
+        </div>
+      </div>
+      ${buildTermsHtml()}
+      <div class="a4-sign-row" style="margin-top:18px;">
+        <div class="a4-sign-box"><div style="height:46px;"></div><strong>Customer Acceptance</strong><br/>${window.esc(c.name)}</div>
+        <div class="a4-sign-box" style="border-top:none;">${b.customSealDataUrl ? `<img class="vendor-seal-img" src="${b.customSealDataUrl}"/>` : defaultSealSvg(b.name, b.proprietor)}<div style="border-top:1px solid #374151;padding-top:4px;"><strong>For ${window.esc(b.name)}</strong></div></div>
+      </div>`);
+  }
+
   function printQuotation(id) {
     const q = state.quotations.find(x => x.id === id); if (!q) return;
     const c = state.customers.find(x => x.id === q.customerId) || { name: q.customerId, phone: '', address: '' };
     const b = state.business;
-    const net = Math.max(0, q.total - window.getPMSubsidy(q.capacityKw));
+    const items = ensureFourRowItems(q);
+    const sub = window.getPMSubsidy(q.capacityKw);
+    const net = Math.max(0, q.total - sub);
     printDocModal(`Quotation ${q.id}`, `
       <div class="a4-header"><div><strong style="font-size:18px;color:var(--green-800);">${window.esc(b.name)}</strong><br/>${window.esc(b.address)} · ${window.esc(b.phone)} · GSTIN: ${window.esc(b.gstin)}</div><div style="text-align:right;"><strong>QUOTATION: ${q.id}</strong><br/>Date: ${window.formatDisplayDate(q.date)}</div></div>
       <p><strong>To:</strong> ${window.esc(c.name)} (${window.esc(c.phone || '—')}) · ${window.esc(c.address || '')}</p>
-      <table class="data-table" style="min-width:0;"><thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Amount</th></tr></thead><tbody>
-        <tr><td>${q.capacityKw} kWp ${q.systemType} Solar Rooftop System (${q.panelQty} × ${q.panelWatt}W Modules, Inverter, GI Structure, ACDB/DCDB, Earthing &amp; Installation)</td><td class="num">1 Set</td><td class="num">${window.formatINR(q.taxable)}</td></tr>
-        <tr><td>GST (${q.gstRate}%)</td><td class="num">—</td><td class="num">${window.formatINR(q.gstAmount)}</td></tr>
-        <tr><td><strong>Gross Total</strong></td><td></td><td class="num"><strong>${window.formatINR(q.total)}</strong></td></tr>
-        <tr><td>Estimated PM Surya Ghar Subsidy (Direct to Consumer Bank)</td><td></td><td class="num" style="color:var(--green-700);">− ${window.formatINR(window.getPMSubsidy(q.capacityKw))}</td></tr>
-        <tr><td><strong>Net Effective Cost After Subsidy</strong></td><td></td><td class="num"><strong>${window.formatINR(net)}</strong></td></tr>
-      </tbody></table>
+      ${renderFourRowStaticTable(items, q.discount || 0)}
+      <div style="display:flex;justify-content:space-between;gap:12px;margin-top:8px;padding:7px 11px;border:1px solid #cce3d2;border-radius:6px;background:#f7fcf8;font-size:12px;">
+        <span>Estimated PM Surya Ghar Subsidy (Direct DBT): <strong style="color:var(--green-700);">− ${window.formatINR(sub)}</strong></span>
+        <span>Net Effective Cost After Subsidy: <strong style="color:var(--blue-600);">${window.formatINR(net)}</strong></span>
+      </div>
       <div class="qr-mini-inline">
         <div class="qr-thumb">${buildQrHtml(Math.round(q.total * 0.1), `${q.id} Booking`)}</div>
         <div style="font-size:11.5px;line-height:1.5;">
@@ -2332,16 +2541,19 @@
 
   function printInvoice(id) {
     const inv = state.invoices.find(x => x.id === id); if (!inv) return;
-    const c = state.customers.find(x => x.id === inv.customerId) || { name: inv.customerId };
+    const c = state.customers.find(x => x.id === inv.customerId) || { name: inv.customerId, phone: '', address: '' };
     const b = state.business;
     const half = Math.round(inv.gstAmount / 2);
     const bal = Math.max(0, inv.total - Number(inv.paid || 0));
+    const tableHtml = (Array.isArray(inv.items) && inv.items.length === 4)
+      ? renderFourRowStaticTable(inv.items, inv.discount || 0)
+      : `<table class="data-table" style="min-width:0;"><thead><tr><th>Item / HSN</th><th class="num">Taxable</th><th class="num">Tax</th><th class="num">Total</th></tr></thead><tbody>
+          <tr><td>${window.esc(inv.notes)} (HSN ${inv.hsn})</td><td class="num">${window.formatINR(inv.taxable)}</td><td class="num">${inv.taxMode === 'IGST' ? `IGST ${window.formatINR(inv.gstAmount)}` : `CGST ${window.formatINR(half)} + SGST ${window.formatINR(inv.gstAmount - half)}`}</td><td class="num"><strong>${window.formatINR(inv.total)}</strong></td></tr>
+        </tbody></table>`;
     printDocModal(`Tax Invoice ${inv.id}`, `
       <div class="a4-header"><div><strong style="font-size:18px;color:var(--green-800);">${window.esc(b.name)}</strong><br/>GSTIN: ${window.esc(b.gstin)} · ${window.esc(b.address)} · Mob: ${window.esc(b.phone)}</div><div style="text-align:right;"><strong>TAX INVOICE: ${inv.id}</strong><br/>Date: ${window.formatDisplayDate(inv.date)}</div></div>
-      <p><strong>Billed To:</strong> ${window.esc(c.name)}</p>
-      <table class="data-table" style="min-width:0;"><thead><tr><th>Item / HSN</th><th class="num">Taxable</th><th class="num">Tax</th><th class="num">Total</th></tr></thead><tbody>
-        <tr><td>${window.esc(inv.notes)} (HSN ${inv.hsn})</td><td class="num">${window.formatINR(inv.taxable)}</td><td class="num">${inv.taxMode === 'IGST' ? `IGST ${window.formatINR(inv.gstAmount)}` : `CGST ${window.formatINR(half)} + SGST ${window.formatINR(inv.gstAmount - half)}`}</td><td class="num"><strong>${window.formatINR(inv.total)}</strong></td></tr>
-      </tbody></table>
+      <p><strong>Billed To:</strong> ${window.esc(c.name)}${c.phone ? ` (${window.esc(c.phone)})` : ''}${c.address ? ` · ${window.esc(c.address)}` : ''}</p>
+      ${tableHtml}
       <div class="qr-mini-inline">
         <div class="qr-thumb">${buildQrHtml(bal || inv.total, inv.id)}</div>
         <div style="font-size:11.5px;line-height:1.5;">
@@ -2410,17 +2622,123 @@
     autofillQuoteCustomer(id) {
       const c = state.customers.find(x => x.id === id);
       if (!c) return;
-      document.getElementById('qf_kw').value = c.capacityKw;
-      document.getElementById('qf_type').value = c.systemType;
-      recalcQuote(true);
+      quoteDraftCustomerId = c.id;
+      quoteDraftKw = Number(c.capacityKw) || 2;
+      quoteDraftType = c.systemType || 'HYBRID';
+      quoteDraftItems = window.buildDefaultQuoteItems(quoteDraftKw, quoteDraftType, quoteDraftPanelWatt);
+      render();
     },
+    applyQuotePreset() {
+      quoteDraftType = document.getElementById('qf_type')?.value || quoteDraftType;
+      quoteDraftKw = Number(document.getElementById('qf_kw')?.value) || quoteDraftKw;
+      quoteDraftPanelWatt = Number(document.getElementById('qf_pwatt')?.value) || quoteDraftPanelWatt;
+      // Preserve user's custom DCR codes while refreshing system description & panel qty
+      const oldDcr = quoteDraftItems.map(it => it.dcrCode || '');
+      const fresh = window.buildDefaultQuoteItems(quoteDraftKw, quoteDraftType, quoteDraftPanelWatt);
+      fresh.forEach((it, i) => { if (oldDcr[i]) it.dcrCode = oldDcr[i]; });
+      quoteDraftItems = fresh;
+      render();
+    },
+    setQuoteMeta(key, val) {
+      if (key === 'date') quoteDraftDate = val;
+      if (key === 'discount') quoteDraftDiscount = Math.max(0, Number(val) || 0);
+      recalcQuote();
+    },
+    updateQuoteRow(idx, field, val) {
+      if (!quoteDraftItems[idx]) return;
+      if (field === 'qty' || field === 'gstPct' || field === 'total') {
+        quoteDraftItems[idx][field] = Number(val) || 0;
+      } else {
+        quoteDraftItems[idx][field] = val;
+      }
+      recalcQuote();
+    },
+    scaleQuoteToTargetTotal() {
+      const target = Math.round(Number(document.getElementById('qf_target_total')?.value) || 0);
+      if (target <= 0) return toast('Enter a valid final Grand Total (₹).', 'warn');
+      const targetSum = target + Math.max(0, Math.round(Number(quoteDraftDiscount) || 0));
+      const activeIdxs = quoteDraftItems.map((it, i) => (Number(it.total) > 0 ? i : -1)).filter(i => i >= 0);
+      const idxs = activeIdxs.length ? activeIdxs : [0, 1, 2, 3];
+      const curSum = idxs.reduce((s, i) => s + (Number(quoteDraftItems[i].total) || 0), 0);
+      let running = 0;
+      idxs.forEach((rowIdx, pos) => {
+        if (pos < idxs.length - 1) {
+          const share = curSum > 0 ? (Number(quoteDraftItems[rowIdx].total) || 0) / curSum : 1 / idxs.length;
+          const v = Math.round((share * targetSum) / 100) * 100;
+          quoteDraftItems[rowIdx].total = Math.max(0, v);
+          running += quoteDraftItems[rowIdx].total;
+        } else {
+          quoteDraftItems[rowIdx].total = Math.max(0, targetSum - running);
+        }
+      });
+      render();
+      toast(`Scaled 4 rows to exact Grand Total ${window.formatINR(target)} (Reverse GST applied)!`);
+    },
+    loadRefSampleQuote() {
+      editingQuoteId = null;
+      quoteDraftType = 'HYBRID';
+      quoteDraftKw = 2;
+      quoteDraftPanelWatt = 545;
+      quoteDraftDiscount = 0;
+      quoteDraftItems = window.buildDefaultQuoteItems(2, 'HYBRID', 545, 4);
+      render();
+      toast('Loaded exact reference 4-row sample (₹ 2,25,000 incl. GST).');
+    },
+    editQuotation(id) {
+      const q = state.quotations.find(x => x.id === id);
+      if (!q) return;
+      editingQuoteId = q.id;
+      quoteFormOpen = true;
+      quoteDraftCustomerId = q.customerId;
+      quoteDraftType = q.systemType || 'HYBRID';
+      quoteDraftKw = Number(q.capacityKw) || 2;
+      quoteDraftPanelWatt = Number(q.panelWatt) || 545;
+      quoteDraftDate = q.date || new Date().toISOString().slice(0, 10);
+      quoteDraftDiscount = Number(q.discount) || 0;
+      quoteDraftItems = ensureFourRowItems(q).map(it => Object.assign({}, it));
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      toast(`Editing ${q.id} — update DCR/Serial, HSN, or Total and click Update!`);
+    },
+    resetQuoteDraft() {
+      editingQuoteId = null;
+      quoteDraftDiscount = 0;
+      quoteDraftItems = window.buildDefaultQuoteItems(quoteDraftKw, quoteDraftType, quoteDraftPanelWatt);
+      render();
+    },
+    previewDraftQuotation,
     recalcQuote, saveQuotation, printQuotation,
     deleteQuotation(id) { state.quotations = state.quotations.filter(x => x.id !== id); saveState(); render(); },
     convertQuoteToInvoice(id) {
       const q = state.quotations.find(x => x.id === id); if (!q) return;
+      const items = ensureFourRowItems(q).map(it => Object.assign({}, it));
+      let taxable = 0, gstAmount = 0, sumTotal = 0;
+      items.forEach(it => {
+        const c = window.calcQuoteItemReverseGst(it);
+        taxable += c.taxableTotal;
+        gstAmount += c.gstAmount;
+        sumTotal += c.total;
+      });
+      const disc = Number(q.discount) || 0;
+      const total = Math.max(0, sumTotal - disc);
       const invId = 'INV-2026-' + String(state.invoices.length + 1).padStart(3, '0');
-      state.invoices.push({ id: invId, customerId: q.customerId, date: new Date().toISOString().slice(0, 10), hsn: '8541', taxMode: 'CGST_SGST', taxable: q.taxable, gstRate: q.gstRate, gstAmount: q.gstAmount, total: q.total, paid: getCustomerReceived(q.customerId), status: 'Partial', notes: `${q.capacityKw} kWp ${q.systemType} Solar System` });
-      saveState(); navigate('billing'); toast(`Converted ${id} → ${invId}!`);
+      state.invoices.push({
+        id: invId,
+        customerId: q.customerId,
+        date: new Date().toISOString().slice(0, 10),
+        hsn: items[0]?.hsn || '85414300',
+        taxMode: 'CGST_SGST',
+        taxable,
+        gstRate: taxable > 0 ? Math.round((gstAmount / taxable) * 100) : 5,
+        gstAmount,
+        discount: disc,
+        total,
+        paid: getCustomerReceived(q.customerId),
+        status: 'Partial',
+        notes: `${q.capacityKw} kWp ${q.systemType} Solar System`,
+        items
+      });
+      saveState(); navigate('billing'); toast(`Converted ${id} → ${invId} with all 4 rows & DCR/Serial codes!`);
     },
     openInvoiceModal, saveInvoice, printInvoice,
     deleteInvoice(id) { state.invoices = state.invoices.filter(x => x.id !== id); saveState(); render(); },

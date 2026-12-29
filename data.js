@@ -347,3 +347,95 @@ window.parseBankPaymentText = function (rawText) {
   return { amount, date, ref, bankName, mode };
 };
 
+window.calcQuoteItemReverseGst = function (item) {
+  const qty = Math.max(1, Number(item.qty) || 1);
+  const gstPct = Math.max(0, Number(item.gstPct) || 0);
+  const total = Math.max(0, Math.round(Number(item.total) || 0));
+  const taxableTotal = Math.round(total / (1 + gstPct / 100));
+  const gstAmount = total - taxableTotal;
+  const rateExGst = Math.round((total / (1 + gstPct / 100)) / qty);
+  return { qty, gstPct, total, taxableTotal, gstAmount, rateExGst };
+};
+
+window.buildDefaultQuoteItems = function (kw = 2, sysType = 'HYBRID', panelWatt = 545, panelQty) {
+  const cap = Math.max(1, Number(kw) || 2);
+  const qty = panelQty || Math.max(1, Math.ceil((cap * 1000) / (Number(panelWatt) || 545)));
+  const isHybrid = String(sysType || '').toUpperCase() === 'HYBRID';
+  const isOffGrid = String(sysType || '').toUpperCase() === 'OFF-GRID';
+  const invTitle = isHybrid
+    ? `Hybrid Solar inverter ${cap <= 2 ? 3 : cap}kw/${cap <= 3 ? 24 : 48}v`
+    : isOffGrid
+      ? `Off-Grid Solar PCU ${cap}kw/${cap <= 3 ? 24 : 48}v`
+      : `On-Grid Solar String Inverter ${cap}kW`;
+  const invSpec = isHybrid
+    ? `${cap <= 2 ? 3 : cap} kW / ${cap <= 3 ? 24 : 48}V MPPT Hybrid Solar Inverter with Smart Display & Wi-Fi Monitoring`
+    : isOffGrid
+      ? `${cap} kW / ${cap <= 3 ? 24 : 48}V MPPT Solar PCU with Heavy-Duty Transformer`
+      : `${cap} kW Single/Three-Phase MPPT On-Grid String Inverter with Wi-Fi Monitoring`;
+  const panelTotal = Math.round(118000 * (cap / 2));
+  const invTotal = isHybrid ? Math.round(52000 * (cap <= 2 ? 1 : cap / 3)) : (isOffGrid ? 38000 : Math.round(28000 * (cap / 3)));
+  const batQty = (isHybrid || isOffGrid) ? (cap <= 3 ? 2 : 4) : 0;
+  const batTotal = batQty * 15000;
+  const instTotal = Math.round(25000 + Math.max(0, cap - 2) * 4000);
+
+  return [
+    {
+      sr: 1,
+      key: 'panel',
+      title: `${cap}KW DCR Bifacial Solar Panel set (with 25 Years Warranty)`,
+      spec: `${qty} Nos. x ${panelWatt}Wp / 550Wp Mono PERC Half-Cut Bifacial DCR Solar Panels (ALMM Approved)`,
+      dcrPrefix: '',
+      dcrCode: 'DCR-ALMM-2026-WAA-545WP',
+      make: 'Waaree / Adani Solar',
+      hsn: '85414300',
+      qty,
+      unit: 'PCS',
+      gstPct: 5,
+      total: panelTotal
+    },
+    {
+      sr: 2,
+      key: 'inverter',
+      title: invTitle,
+      spec: invSpec,
+      dcrPrefix: 'Serial No. / DCR: ',
+      dcrCode: 'INV-HYB-3KW-984512',
+      make: 'Luminous / Deye / UTL',
+      hsn: '85044090',
+      qty: 1,
+      unit: 'PCS',
+      gstPct: 5,
+      total: invTotal
+    },
+    {
+      sr: 3,
+      key: 'battery',
+      title: 'Solar Battery 150Ah',
+      spec: '150Ah C10 Deep Cycle Solar Tall Tubular Battery (5 Years Warranty)',
+      dcrPrefix: 'Serial No. / DCR: ',
+      dcrCode: batQty > 0 ? 'BAT-EXD-150AH-774102' : '',
+      make: 'Exide / Luminous Solar',
+      hsn: '85072000',
+      qty: Math.max(1, batQty || 2),
+      unit: 'PCS',
+      gstPct: 5,
+      total: batQty > 0 ? batTotal : 0
+    },
+    {
+      sr: 4,
+      key: 'installation',
+      title: 'Installation + Structure (With Netmetering)',
+      spec: 'HDG Elevated Solar Structure + ACDB/DCDB + Earthing + 50m DC & Earthing Wire + Net-Metering',
+      dcrPrefix: 'Ref / Structure Code: ',
+      dcrCode: '',
+      make: 'Arya Heavy Fab / Polycab',
+      hsn: '73089090',
+      qty: 1,
+      unit: 'PCS',
+      gstPct: 18,
+      total: instTotal
+    }
+  ];
+};
+
+

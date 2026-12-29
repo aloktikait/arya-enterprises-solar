@@ -2025,6 +2025,180 @@ table.data-table th.num {
   }
 }
 
+/* ==================== EXACT 4-ROW QUOTATION / INVOICE TABLE ==================== */
+.q4-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid #cfdcd3;
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+table.q4-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  min-width: 820px;
+  background: #ffffff;
+}
+
+table.q4-table thead th {
+  background: #0b5d1e;
+  color: #ffffff;
+  font-weight: 800;
+  padding: 9px 10px;
+  text-align: left;
+  border-right: 1px solid rgba(255, 255, 255, 0.16);
+  white-space: nowrap;
+  font-size: 11.5px;
+}
+
+table.q4-table thead th:last-child {
+  border-right: none;
+}
+
+table.q4-table thead th.num,
+table.q4-table tbody td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+table.q4-table thead th.ctr,
+table.q4-table tbody td.ctr {
+  text-align: center;
+  white-space: nowrap;
+}
+
+table.q4-table tbody td {
+  padding: 10px 10px;
+  border-bottom: 1px solid #d9e4dc;
+  border-right: 1px solid #e4ece6;
+  vertical-align: top;
+  color: #1f2937;
+}
+
+table.q4-table tbody td:last-child {
+  border-right: none;
+}
+
+table.q4-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+table.q4-table .q4-title {
+  font-weight: 800;
+  color: #111827;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+table.q4-table .q4-spec {
+  font-size: 11.2px;
+  color: #4b5563;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+table.q4-table .q4-dcr {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+  font-weight: 800;
+  color: #0b5d1e;
+  margin-top: 4px;
+  word-break: break-word;
+}
+
+table.q4-table .q4-total-val {
+  font-weight: 900;
+  color: #111827;
+  font-size: 12.8px;
+}
+
+table.q4-table tfoot td {
+  padding: 8px 10px;
+  background: #f3fbf5;
+  border-top: 1.5px solid #b9d9c2;
+  font-weight: 800;
+  color: #0f2918;
+}
+
+.q4-input {
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid #c5d6cb;
+  border-radius: 6px;
+  font-size: 11.8px;
+  background: #fcfffd;
+  color: #111827;
+}
+
+.q4-input:focus {
+  outline: none;
+  border-color: #0b5d1e;
+  background: #ffffff;
+  box-shadow: 0 0 0 2px rgba(11, 93, 30, 0.14);
+}
+
+.q4-input.title-in {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+
+.q4-input.spec-in {
+  font-size: 11px;
+  color: #374151;
+  margin-bottom: 4px;
+}
+
+.q4-input.dcr-in {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0b5d1e;
+  background: #f2fbf4;
+  border-color: #9fd3ac;
+}
+
+.q4-input.num-in {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.q4-rate-auto {
+  font-weight: 800;
+  color: #1e3a8a;
+  font-size: 12px;
+  padding-top: 6px;
+  display: block;
+}
+
+.q4-gst-split {
+  font-size: 10px;
+  color: #55685d;
+  margin-top: 3px;
+  display: block;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  table.q4-table {
+    min-width: 0 !important;
+    font-size: 10.5px !important;
+  }
+  table.q4-table thead th {
+    background: #0b5d1e !important;
+    color: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .q4-wrap {
+    border: 1px solid #0b5d1e !important;
+  }
+}
+
 /* ==================== RESPONSIVE ==================== */
 @media (max-width: 1140px) {
   .brand-contact {
