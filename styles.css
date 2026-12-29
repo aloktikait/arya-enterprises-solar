@@ -131,12 +131,14 @@ a {
 }
 
 .brand-contact-stack .brand-contact-icon {
-  width: 15px;
-  height: 15px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
   font-size: 7.5px;
+  font-weight: 800;
   background: #0b6b29;
   color: #fff;
-  border-radius: 50%;
+  border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -144,10 +146,8 @@ a {
 }
 
 .brand-addr-txt {
-  max-width: 245px;
+  max-width: 310px;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .brand-wave-svg {
