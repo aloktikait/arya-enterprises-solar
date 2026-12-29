@@ -2026,6 +2026,14 @@ table.data-table th.num {
 }
 
 /* ==================== EXACT 4-ROW QUOTATION / INVOICE TABLE ==================== */
+.modal-box.wide {
+  max-width: 1020px;
+}
+
+.a4-paper {
+  max-width: 960px;
+}
+
 .q4-wrap {
   width: 100%;
   overflow-x: auto;
@@ -2037,8 +2045,8 @@ table.data-table th.num {
 table.q4-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
-  min-width: 820px;
+  font-size: 11.6px;
+  min-width: 0;
   background: #ffffff;
 }
 
@@ -2046,11 +2054,11 @@ table.q4-table thead th {
   background: #0b5d1e;
   color: #ffffff;
   font-weight: 800;
-  padding: 9px 10px;
+  padding: 8px 8px;
   text-align: left;
   border-right: 1px solid rgba(255, 255, 255, 0.16);
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 table.q4-table thead th:last-child {
