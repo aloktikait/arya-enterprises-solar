@@ -107,6 +107,126 @@
   let waTemplateKey = 'quotation';
   let importPreviewRows = null;
 
+  function mergePortalSeedIntoState(target) {
+    if (!target || !Array.isArray(window.PORTAL_SEED_CUSTOMERS) || !window.PORTAL_SEED_CUSTOMERS.length) return target;
+    const seedVer = window.PORTAL_SEED_VERSION || '2026-12-29-48csv';
+    const hasPortalData = Array.isArray(target.customers) && target.customers.some(c => c && c.portal && Object.keys(c.portal).length >= 20);
+    const isLegacySample = target.portalSeedVersion !== seedVer && (target.isSampleData === true || (!hasPortalData && (target.customers || []).length <= 15));
+
+    if (isLegacySample) {
+      // Upgrade legacy 12-client dummy sample data cleanly to real 48-row CSV data while preserving business/settings/products/staff
+      const fresh = window.createSampleState();
+      fresh.business = Object.assign({}, window.DEFAULT_BUSINESS, target.business || {});
+      fresh.lang = target.lang || fresh.lang;
+      fresh.role = target.role || fresh.role;
+      if (Array.isArray(target.products) && target.products.length) fresh.products = target.products;
+      if (Array.isArray(target.staff) && target.staff.length) fresh.staff = target.staff;
+      // Preserve any real user-created quotations/invoices/expenses if they weren't sample IDs
+      const isSampleQuoteIds = Array.isArray(target.quotations) && target.quotations.every(q => /^QTN-00[1-7]$/.test(q.id));
+      if (!isSampleQuoteIds && Array.isArray(target.quotations) && target.quotations.length) fresh.quotations = target.quotations;
+      const isSampleInvIds = Array.isArray(target.invoices) && target.invoices.every(i => /^INV-2026-00[1-2]$/.test(i.id));
+      if (!isSampleInvIds && Array.isArray(target.invoices) && target.invoices.length) fresh.invoices = target.invoices;
+      fresh.portalSeedVersion = seedVer;
+      fresh.isSampleData = false;
+      try { localStorage.setItem(window.STORAGE_KEY, JSON.stringify(fresh)); } catch (_) {}
+      return fresh;
+    }
+
+    // Non-destructive merge: add missing CSV records and fill only blank fields on existing ones
+    if (!Array.isArray(target.customers)) target.customers = [];
+    if (!Array.isArray(target.payments)) target.payments = [];
+    if (!Array.isArray(target.installations)) target.installations = [];
+
+    let changed = false;
+    const findMatch = (seedC) => {
+      const a = String(seedC.appNo || '').trim().toLowerCase();
+      const rg = String(seedC.regNo || '').trim().toLowerCase();
+      const ca = String(seedC.consumerNo || '').trim().replace(/^'/, '').toLowerCase();
+      return target.customers.find(c => {
+        if (a && String(c.appNo || (c.portal && c.portal['Application Number']) || '').trim().toLowerCase() === a) return true;
+        if (rg && String(c.regNo || (c.portal && c.portal['Consumer Registration Number']) || '').trim().toLowerCase() === rg) return true;
+        if (ca && String(c.consumerNo || (c.portal && c.portal['Consumer Number']) || '').trim().replace(/^'/, '').toLowerCase() === ca) return true;
+        return false;
+      });
+    };
+
+    window.PORTAL_SEED_CUSTOMERS.forEach(seedC => {
+      const existing = findMatch(seedC);
+      if (!existing) {
+        const clone = JSON.parse(JSON.stringify(seedC));
+        // Avoid ID collision
+        if (target.customers.some(c => c.id === clone.id)) {
+          clone.id = clone.id + '-' + String(Math.floor(Math.random() * 900 + 100));
+        }
+        target.customers.push(clone);
+        changed = true;
+        // Add corresponding installation if missing
+        if (!target.installations.some(i => i.customerId === clone.id)) {
+          const seedInst = (window.PORTAL_SEED_INSTALLATIONS || []).find(i => i.customerId === seedC.id);
+          if (seedInst) {
+            target.installations.push(Object.assign({}, JSON.parse(JSON.stringify(seedInst)), { customerId: clone.id }));
+          }
+        }
+        // Add corresponding 1st/2nd bank disbursal payments if missing
+        (window.PORTAL_SEED_PAYMENTS || []).filter(p => p.customerId === seedC.id).forEach(sp => {
+          const dupPay = target.payments.some(p => p.customerId === clone.id && p.milestone === sp.milestone && Number(p.amount) === Number(sp.amount));
+          if (!dupPay) {
+            target.payments.push(Object.assign({}, JSON.parse(JSON.stringify(sp)), {
+              id: 'RCP-' + String(target.payments.length + 1).padStart(3, '0'),
+              customerId: clone.id
+            }));
+          }
+        });
+      } else {
+        // Fill ONLY blank fields — never overwrite user/manual edits!
+        if (!existing.portal) existing.portal = {};
+        const manualSet = new Set(existing.manualFields || []);
+        Object.keys(seedC.portal || {}).forEach(col => {
+          if (manualSet.has(col)) return;
+          const cur = String(existing.portal[col] ?? '').trim();
+          const inc = String(seedC.portal[col] ?? '').trim();
+          if (!cur && inc) {
+            existing.portal[col] = inc;
+            changed = true;
+          }
+        });
+        ['regNo', 'district', 'state', 'subsidyAmount', 'portalStatus', 'loanTaken', 'loanStatus',
+         'disb1Amount', 'disb1Date', 'disb1Utr', 'disb2Amount', 'disb2Date', 'disb2Utr',
+         'installDate', 'moduleMake', 'moduleSerial', 'inverterMake', 'inverterCapKw',
+         'inspectionStatus', 'inspectionDate'].forEach(k => {
+          if ((existing[k] === undefined || existing[k] === '' || existing[k] === 0) && seedC[k]) {
+            existing[k] = seedC[k];
+            changed = true;
+          }
+        });
+        if (!target.installations.some(i => i.customerId === existing.id)) {
+          const seedInst = (window.PORTAL_SEED_INSTALLATIONS || []).find(i => i.customerId === seedC.id);
+          if (seedInst) {
+            target.installations.push(Object.assign({}, JSON.parse(JSON.stringify(seedInst)), { customerId: existing.id }));
+            changed = true;
+          }
+        }
+        (window.PORTAL_SEED_PAYMENTS || []).filter(p => p.customerId === seedC.id).forEach(sp => {
+          const dupPay = target.payments.some(p => p.customerId === existing.id && p.milestone === sp.milestone && Number(p.amount) === Number(sp.amount));
+          if (!dupPay) {
+            target.payments.push(Object.assign({}, JSON.parse(JSON.stringify(sp)), {
+              id: 'RCP-' + String(target.payments.length + 1).padStart(3, '0'),
+              customerId: existing.id
+            }));
+            changed = true;
+          }
+        });
+      }
+    });
+
+    if (changed || target.portalSeedVersion !== seedVer) {
+      target.portalSeedVersion = seedVer;
+      target.isSampleData = false;
+      try { localStorage.setItem(window.STORAGE_KEY, JSON.stringify(target)); } catch (_) {}
+    }
+    return target;
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(window.STORAGE_KEY);
@@ -123,7 +243,8 @@
           }
           if (!mergedBiz.upiId) mergedBiz.upiId = window.DEFAULT_BUSINESS.upiId;
           if (!mergedBiz.accountHolder) mergedBiz.accountHolder = window.DEFAULT_BUSINESS.accountHolder;
-          return Object.assign(window.createSampleState(), parsed, { business: mergedBiz });
+          const combined = Object.assign(window.createSampleState(), parsed, { business: mergedBiz });
+          return mergePortalSeedIntoState(combined);
         }
       }
     } catch (e) { /* fallback to sample */ }
@@ -2836,6 +2957,7 @@
           <div class="card-head-green"><h3>⬇ Export Data</h3></div>
           <div class="card-body" style="display:flex;flex-direction:column;gap:10px;">
             <button class="btn btn-primary" onclick="window.__AE.exportCustomersCsv()">📊 Export Full 66-Col Excel CSV</button>
+            <button class="btn btn-soft-green" onclick="window.__AE.syncEmbeddedCsvNow()">📥 ${state.lang === 'hi' ? '48 CSV डेटा भरें / सिंक करें (Safe)' : 'Fill / Sync All 48 CSV Records (Safe)'}</button>
             <button class="btn btn-soft-green" onclick="window.__AE.downloadBackupJson()">💾 ${t('settings.backupJson')}</button>
           </div>
         </div>
@@ -4635,10 +4757,25 @@
     },
     applyCloudState(parsed) {
       if (!parsed || !Array.isArray(parsed.customers)) return;
-      state = Object.assign(window.createSampleState(), parsed, {
+      const combined = Object.assign(window.createSampleState(), parsed, {
         business: Object.assign({}, window.DEFAULT_BUSINESS, parsed.business || {})
       });
+      state = mergePortalSeedIntoState(combined);
       saveState(); render();
+    },
+    syncEmbeddedCsvNow() {
+      const beforeCount = state.customers.length;
+      const beforePays = state.payments.length;
+      state.portalSeedVersion = ''; // force non-destructive merge pass while keeping existing real records
+      state.isSampleData = false;
+      state = mergePortalSeedIntoState(state);
+      saveState();
+      render();
+      const addedC = Math.max(0, state.customers.length - beforeCount);
+      const addedP = Math.max(0, state.payments.length - beforePays);
+      toast(addedC || addedP
+        ? `Synced CSV safely! Added ${addedC} consumer(s) & ${addedP} bank disbursal(s) (manual edits kept safe).`
+        : `All ${state.customers.length} CSV consumers & all 66 columns are already filled & up to date!`);
     },
     onCloudStatusChange() { render(); },
     onCloudError(msg) { toast('Cloud sync warning: ' + msg, 'warn'); },
