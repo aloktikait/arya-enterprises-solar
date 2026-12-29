@@ -201,6 +201,31 @@ window.createSampleState = function () {
     { id: 'STF-03', name: 'Vikas Kumar', role: 'MANAGER', phone: '9453000202', email: '', active: true }
   ];
 
+  if (Array.isArray(window.PORTAL_SEED_CUSTOMERS) && window.PORTAL_SEED_CUSTOMERS.length > 0) {
+    const pCusts = JSON.parse(JSON.stringify(window.PORTAL_SEED_CUSTOMERS));
+    const pPays = JSON.parse(JSON.stringify(window.PORTAL_SEED_PAYMENTS || []));
+    const pInst = JSON.parse(JSON.stringify(window.PORTAL_SEED_INSTALLATIONS || []));
+    return {
+      isSampleData: false,
+      portalSeedVersion: window.PORTAL_SEED_VERSION || '2026-12-29-48csv',
+      business: JSON.parse(JSON.stringify(window.DEFAULT_BUSINESS)),
+      role: 'ADMIN',
+      lang: 'en',
+      customers: pCusts,
+      payments: pPays,
+      quotations: [],
+      invoices: [],
+      amountLedger: [],
+      products: JSON.parse(JSON.stringify(window.STANDARD_CATALOGUE)),
+      expenses: [],
+      installations: pInst,
+      serviceTickets: [],
+      staff,
+      waQueue: pCusts.slice(0, 5).map(c => c.id),
+      waQueueIndex: 0
+    };
+  }
+
   return {
     isSampleData: true,
     business: JSON.parse(JSON.stringify(window.DEFAULT_BUSINESS)),

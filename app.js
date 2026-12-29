@@ -769,10 +769,17 @@
               </div>
               <div class="card-body">
                 <div class="donut-wrap">
-                  ${buildDonutSvg(sysArr, window.formatLakhs(sysTotalVal), t('total'))}
+                  ${(() => {
+                    const useCount = sysTotalVal <= 0;
+                    const donutSegs = sysArr.map(b => ({ label: b.label, color: b.color, value: useCount ? b.clients : b.value }));
+                    const denom = useCount ? m.totalCustomers : sysTotalVal;
+                    const centerVal = useCount ? String(m.totalCustomers) : window.formatLakhs(sysTotalVal);
+                    const centerSub = useCount ? t('clients') : t('total');
+                    return `${buildDonutSvg(donutSegs, centerVal, centerSub)}
                   <div class="donut-legend-list">
                     ${sysArr.map(b => {
-                      const pct = sysTotalVal > 0 ? Math.round((b.value / sysTotalVal) * 100) : 0;
+                      const num = useCount ? b.clients : b.value;
+                      const pct = denom > 0 ? Math.round((num / denom) * 100) : 0;
                       return `<div class="donut-legend-row">
                         <div class="donut-legend-left">
                           <span class="legend-dot" style="background:${b.color};margin:0;flex-shrink:0;"></span>
@@ -782,7 +789,8 @@
                         <span class="donut-legend-val">${pct}%</span>
                       </div>`;
                     }).join('')}
-                  </div>
+                  </div>`;
+                  })()}
                 </div>
               </div>
             </div>
@@ -1033,63 +1041,82 @@
   // ==================== VIEW 2: CUSTOMER MASTER REGISTRY ====================
   function renderCustomer() {
     const m = computeMetrics();
+    const totalSubsidy = state.customers.reduce((s, c) => s + (Number(c.subsidyAmount) || 0), 0);
     const list = state.customers.filter(c => {
       const q = customerSearch.trim().toLowerCase();
-      const matchSearch = !q || [c.sr, c.name, c.phone, c.appNo, c.consumerNo, c.address].some(v => String(v || '').toLowerCase().includes(q));
+      const portalVals = c.portal ? Object.values(c.portal) : [];
+      const matchSearch = !q || [
+        c.sr, c.name, c.phone, c.email, c.appNo, c.regNo, c.consumerNo, c.address,
+        c.district, c.state, c.bank, c.loanStatus, c.disb1Utr, c.disb2Utr,
+        c.moduleMake, c.moduleSerial, c.inverterMake, c.portalStatus, ...portalVals
+      ].some(v => String(v || '').toLowerCase().includes(q));
       if (!matchSearch) return false;
+      if (customerFilter === 'INSTALLATION') return (c.portalStatus || c.stage) === 'Installation';
+      if (customerFilter === 'SUBSIDY') return c.stage === 'Subsidy Stage' || /subsidy/i.test(c.portalStatus || '');
+      if (customerFilter === 'AGREEMENT') return c.stage === 'Agreement' || /agreement/i.test(c.portalStatus || '');
+      if (customerFilter === 'DISBURSED') return (Number(c.disb1Amount) || 0) > 0 || (Number(c.disb2Amount) || 0) > 0 || getCustomerReceived(c.id) > 0;
+      if (customerFilter === 'INSTALLED') return Boolean(c.installDate || c.moduleSerial);
       if (customerFilter === 'QUOTED') return getCustomerQuote(c.id) > 0;
       if (customerFilter === 'UNQUOTED') return getCustomerQuote(c.id) === 0;
-      if (customerFilter === 'SUBSIDY') return c.stage === 'Subsidy Stage';
       return true;
     });
 
-    const maskedCount = state.customers.filter(c => !window.isValidPhone(c.phone)).length;
+    const cntInst = state.customers.filter(c => (c.portalStatus || c.stage) === 'Installation').length;
+    const cntSub = state.customers.filter(c => c.stage === 'Subsidy Stage' || /subsidy/i.test(c.portalStatus || '')).length;
+    const cntAgr = state.customers.filter(c => c.stage === 'Agreement' || /agreement/i.test(c.portalStatus || '')).length;
+    const cntDisb = state.customers.filter(c => (Number(c.disb1Amount) || 0) > 0 || (Number(c.disb2Amount) || 0) > 0 || getCustomerReceived(c.id) > 0).length;
+    const cntDone = state.customers.filter(c => Boolean(c.installDate || c.moduleSerial)).length;
 
     return `
       ${renderTopbar(t('customer.title'), 'customer', `
         <button class="btn btn-sm btn-soft-green" onclick="window.__AE.navigate('excel')">📊 ${t('importData')}</button>
-        <button class="btn btn-sm btn-outline" onclick="window.__AE.exportCustomersCsv()">⬇ ${t('exportCsv')}</button>
+        <button class="btn btn-sm btn-outline" onclick="window.__AE.exportCustomersCsv()">⬇ ${state.lang === 'hi' ? '66-कॉलम Excel डाउनलोड' : 'Export Full 66-Col CSV'}</button>
         <button class="btn btn-sm btn-primary" onclick="window.__AE.openCustomerModal()">${t('customer.addBtn')}</button>
       `)}
 
       <section class="kpi-grid cols-4">
-        <div class="kpi-card"><div class="kpi-icon-tile green">${NAV_ICONS.customer}</div><div class="kpi-body"><div class="kpi-label">${t('dash.totalCustomers')}</div><div class="kpi-value">${m.totalCustomers}</div></div></div>
-        <div class="kpi-card"><div class="kpi-icon-tile blue">${NAV_ICONS.quotation}</div><div class="kpi-body"><div class="kpi-label">${t('customer.colQuote')}</div><div class="kpi-value" style="font-size:17px;">${window.formatINR(m.totalContract)}</div></div></div>
-        <div class="kpi-card"><div class="kpi-icon-tile amber">${NAV_ICONS.advance}</div><div class="kpi-body"><div class="kpi-label">${t('customer.colReceived')}</div><div class="kpi-value" style="font-size:17px;">${window.formatINR(m.totalReceived)}</div></div></div>
-        <div class="kpi-card"><div class="kpi-icon-tile purple">${NAV_ICONS.service}</div><div class="kpi-body"><div class="kpi-label">${t('customer.colPending')}</div><div class="kpi-value" style="font-size:17px;">${window.formatINR(m.pendingAmount)}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile green">${NAV_ICONS.customer}</div><div class="kpi-body"><div class="kpi-label">${t('dash.totalCustomers')}</div><div class="kpi-value">${m.totalCustomers}</div><div class="kpi-sub green">PM Surya Ghar Portal</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile amber">${NAV_ICONS.advance}</div><div class="kpi-body"><div class="kpi-label">${state.lang === 'hi' ? 'कुल बैंक डिस्बर्सल (T1+T2)' : 'Bank Disbursed (T1+T2)'}</div><div class="kpi-value" style="font-size:17px;">${window.formatINR(m.totalReceived)}</div><div class="kpi-sub amber">${cntDisb} ${state.lang === 'hi' ? 'उपभोक्ता' : 'Consumers'}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile blue">${NAV_ICONS.quotation}</div><div class="kpi-body"><div class="kpi-label">${state.lang === 'hi' ? 'कुल सब्सिडी राशि' : 'Total Subsidy Amount'}</div><div class="kpi-value" style="font-size:17px;">${window.formatINR(totalSubsidy)}</div><div class="kpi-sub blue">${cntSub} ${state.lang === 'hi' ? 'सब्सिडी रिक्वेस्ट' : 'Subsidy Request'}</div></div></div>
+        <div class="kpi-card"><div class="kpi-icon-tile purple">${NAV_ICONS.installation}</div><div class="kpi-body"><div class="kpi-label">${state.lang === 'hi' ? 'इंस्टॉल / कोटेशन बकाया' : 'Installed / Quote Pending'}</div><div class="kpi-value" style="font-size:17px;">${cntDone} / ${m.totalCustomers}</div><div class="kpi-sub purple">${state.lang === 'hi' ? 'कोटेशन' : 'Quote'}: ${window.formatINR(m.totalContract)}</div></div></div>
       </section>
 
-      ${maskedCount > 0 ? `<div class="alert-banner">⚠ <strong>${maskedCount}</strong> client record(s) have missing/incomplete phone numbers (&lt;10 digits). Click <strong>Edit</strong> to update before sharing on WhatsApp.</div>` : ''}
+      <div class="alert-banner" style="background:#effaf2;border-color:#b6e3c2;color:#0e5724;">
+        ✓ ${state.lang === 'hi'
+          ? `आपके अपलोड किए गए PM Surya Ghar Excel/CSV के <strong>सभी ${m.totalCustomers} ग्राहक व सभी 66 कॉलम</strong> लोड हैं। किसी भी ग्राहक के सामने <strong>👁 Excel</strong> बटन दबाकर पूरा 66-कॉलम विवरण देखें या <strong>Edit</strong> से मोबाइल/कोटेशन राशि अपडेट करें।`
+          : `All <strong>${m.totalCustomers} consumers &amp; all 66 columns</strong> from your uploaded PM Surya Ghar Excel/CSV are loaded verbatim. Click <strong>👁 Excel</strong> on any row to view every portal column, or <strong>Edit</strong> to update phone/quote value.`}
+      </div>
 
       <div class="section-toolbar">
         <div class="search-box">
           <span class="search-ic">🔍</span>
-          <input type="text" placeholder="${t('customer.searchPlaceholder')}" value="${window.esc(customerSearch)}" oninput="window.__AE.setCustomerSearch(this.value)"/>
+          <input type="text" placeholder="${state.lang === 'hi' ? 'नाम, App No, Consumer No, UTR, बैंक, सीरियल नंबर या पता खोजें...' : 'Search name, App No, Consumer No, UTR, bank, serial no, address...'}" value="${window.esc(customerSearch)}" oninput="window.__AE.setCustomerSearch(this.value)"/>
         </div>
         <div class="pill-tabs">
           ${[
-            ['ALL', t('customer.all')],
-            ['QUOTED', t('customer.quotedOnly')],
-            ['UNQUOTED', t('customer.unquoted')],
-            ['SUBSIDY', t('customer.subsidyStage')]
+            ['ALL', `${t('customer.all')} (${m.totalCustomers})`],
+            ['INSTALLATION', `Installation (${cntInst})`],
+            ['SUBSIDY', `Subsidy (${cntSub})`],
+            ['AGREEMENT', `Agreement (${cntAgr})`],
+            ['DISBURSED', `Disbursed (${cntDisb})`],
+            ['INSTALLED', `Installed (${cntDone})`]
           ].map(([k, lbl]) => `<button class="pill-tab ${customerFilter === k ? 'active' : ''}" onclick="window.__AE.setCustomerFilter('${k}')">${lbl}</button>`).join('')}
         </div>
       </div>
 
       <div class="table-card">
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table customer-table-wide">
             <thead>
               <tr>
-                <th>${t('customer.colSr')}</th>
-                <th>${t('customer.colName')}</th>
-                <th>${t('customer.colCapacity')}</th>
-                <th>${t('customer.colApp')}</th>
-                <th class="num">${t('customer.colQuote')}</th>
-                <th class="num">${t('customer.colReceived')}</th>
-                <th class="num">${t('customer.colDiscount')}</th>
-                <th class="num">${t('customer.colPending')}</th>
-                <th>${t('customer.colStage')}</th>
+                <th>Sr</th>
+                <th>Consumer &amp; Contact</th>
+                <th>App / Consumer No. &amp; DISCOM</th>
+                <th>Capacity / Load / Subsidy</th>
+                <th>Bank &amp; Disbursal (1st / 2nd)</th>
+                <th>Plant / Module / Inspection</th>
+                <th class="num">Quote / Rec / Due</th>
+                <th>Portal Status &amp; Stage</th>
                 <th>${t('actions')}</th>
               </tr>
             </thead>
@@ -1099,42 +1126,69 @@
                 const rec = getCustomerReceived(c.id);
                 const disc = Number(c.discount) || 0;
                 const pend = Math.max(0, cv - rec - disc);
-                const validPh = window.isValidPhone(c.phone);
-                const dateWarn = c.disb1Date && c.disb2Date && c.disb2Date < c.disb1Date;
+                const p = c.portal || {};
+                const subDiv = p['Sub Division Name'] || '';
+                const divName = p['Division Name'] || '';
+                const dist = c.district || p['District Name'] || '';
+                const agrDone = (p['Vendor Consumer Agreement Uploaded (Yes/No)'] || '').toLowerCase() === 'yes';
+                const serialCount = c.moduleSerial ? c.moduleSerial.split(',').filter(s => s.trim()).length : 0;
+                const t1Amt = Number(c.disb1Amount) || 0;
+                const t2Amt = Number(c.disb2Amount) || 0;
+                const banks = Array.from(new Set(state.payments.filter(x => x.customerId === c.id && x.bankName).map(x => x.bankName)));
+                const bankLbl = c.bank || (banks.length ? banks[banks.length - 1] : '');
+                const subAmt = Number(c.subsidyAmount) || 0;
+                const statusBadgeCls = /subsidy/i.test(c.portalStatus || '') ? 'badge-blue' : (/agreement/i.test(c.portalStatus || '') ? 'badge-amber' : 'badge-green');
                 return `<tr>
                   <td><strong>${c.sr}</strong></td>
-                  <td>
-                    <div style="font-weight:800;">${window.esc(c.name)}</div>
-                    <div style="font-size:11.5px;color:${validPh ? 'var(--text-muted)' : 'var(--rose-600)'};">
-                      ${validPh ? '📞 ' + window.esc(c.phone) : '⚠ ' + t('customer.validPhoneWarn')}
-                    </div>
-                    ${dateWarn ? `<div class="badge badge-red" style="margin-top:2px;">⚠ Disbursal Date Order</div>` : ''}
+                  <td style="min-width:190px;">
+                    <div style="font-weight:800;color:#0f2417;">${window.esc(c.name)}</div>
+                    <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">📞 ${window.esc(c.phone || '—')} ${c.email ? '· ✉ ' + window.esc(c.email) : ''}</div>
+                    <div style="font-size:10.5px;color:#4f6657;margin-top:2px;max-width:230px;white-space:normal;line-height:1.25;">${window.esc(c.address || '')}${dist ? ' · <b>' + window.esc(dist) + '</b>' : ''}</div>
                   </td>
-                  <td>
+                  <td style="min-width:175px;">
+                    <div style="font-size:11.5px;font-weight:800;color:var(--green-800);">${window.esc(c.appNo || '—')}</div>
+                    <div style="font-size:11px;color:var(--text);margin-top:1px;">CA: <b>${window.esc(c.consumerNo || '—')}</b></div>
+                    <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">${window.esc(p['Application Submitted Date'] || c.date || '')}</div>
+                    ${subDiv || divName ? `<div style="font-size:10px;color:#526b5c;margin-top:1px;">${window.esc(divName)}${subDiv ? ' / ' + window.esc(subDiv) : ''}</div>` : ''}
+                  </td>
+                  <td style="min-width:130px;">
                     <span class="badge badge-green">${c.capacityKw} kWp</span>
-                    <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${window.esc(c.systemType)}</div>
+                    <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">Load: <b>${c.sanctionLoadKw || p['Sanction Load (kWp)'] || '—'} kW</b></div>
+                    <div style="font-size:11px;font-weight:800;color:#1d4ed8;margin-top:2px;">Sub: ${window.formatINR(subAmt)}</div>
+                    <div style="font-size:10px;margin-top:1px;">Agr: <b style="color:${agrDone ? 'var(--green-700)' : '#b45309'};">${agrDone ? 'Yes' : 'No'}</b></div>
+                  </td>
+                  <td style="min-width:190px;">
+                    ${bankLbl ? `<span class="bank-badge">🏦 ${window.esc(bankLbl)}</span>` : `<span style="font-size:10.5px;color:var(--text-soft);">Loan: ${window.esc(c.loanTaken || 'No')}</span>`}
+                    ${c.loanStatus ? `<div style="font-size:10px;font-weight:700;color:#475569;margin-top:2px;">Status: ${window.esc(c.loanStatus)}</div>` : ''}
+                    ${t1Amt > 0 ? `<div style="font-size:10.5px;margin-top:2px;color:#0f5132;"><b>T1:</b> ${window.formatINR(t1Amt)} (${window.esc(p['Loan Disbursed Date (First Tranche)'] || c.disb1Date)})${c.disb1Utr ? `<br><span style="color:#64748b;">UTR: ${window.esc(c.disb1Utr)}</span>` : ''}</div>` : ''}
+                    ${t2Amt > 0 ? `<div style="font-size:10.5px;margin-top:2px;color:#1e40af;"><b>T2:</b> ${window.formatINR(t2Amt)} (${window.esc(p['Loan Disbursed Date (Second Tranche)'] || c.disb2Date)})${c.disb2Utr ? `<br><span style="color:#64748b;">UTR: ${window.esc(c.disb2Utr)}</span>` : ''}</div>` : ''}
+                  </td>
+                  <td style="min-width:155px;">
+                    ${c.installDate ? `<div style="font-size:10.5px;font-weight:700;color:var(--green-800);">✓ Installed: ${window.esc(p['Solar Plant Installation Date'] || c.installDate)}</div>` : `<div style="font-size:10.5px;color:var(--text-soft);">Installation Pending</div>`}
+                    ${c.moduleMake ? `<div style="font-size:10px;color:#334155;margin-top:2px;max-width:165px;white-space:normal;line-height:1.2;">${window.esc(c.moduleMake.slice(0, 42))}${c.moduleMake.length > 42 ? '…' : ''}</div>` : ''}
+                    ${serialCount > 0 ? `<div style="margin-top:2px;"><span class="badge badge-blue">DCR/SN: ${serialCount} Panels</span></div>` : ''}
+                    ${c.inverterMake ? `<div style="font-size:10px;color:#475569;margin-top:1px;">Inv: ${window.esc(c.inverterMake)} (${window.esc(c.inverterCapKw || '')}kW)</div>` : ''}
+                    ${c.inspectionStatus ? `<div style="margin-top:2px;"><span class="badge badge-green">Insp: ${window.esc(c.inspectionStatus)}</span></div>` : ''}
+                  </td>
+                  <td class="num" style="min-width:115px;">
+                    <div style="font-size:11px;color:var(--text-muted);">Q: <b>${cv > 0 ? window.formatINR(cv) : 'Set Quote'}</b></div>
+                    <div style="font-size:11.5px;color:var(--green-800);font-weight:800;">R: ${window.formatINR(rec)}</div>
+                    ${cv > 0 ? `<div style="font-size:10.5px;color:${pend > 0 ? '#b45309' : 'var(--green-700)'};font-weight:700;">Due: ${window.formatINR(pend)}</div>` : ''}
                   </td>
                   <td>
-                    <div style="font-size:11.5px;font-weight:700;">${window.esc(c.appNo || '—')}</div>
-                    <div style="font-size:11px;color:var(--text-muted);">${window.esc(c.consumerNo || '')}</div>
-                    ${(() => {
-                      const banks = Array.from(new Set(state.payments.filter(p => p.customerId === c.id && p.bankName).map(p => p.bankName)));
-                      const label = banks.length ? banks[banks.length - 1] : (c.bank || '');
-                      return label ? `<div style="margin-top:3px;"><span class="bank-badge">🏦 ${window.esc(label)}</span></div>` : '';
-                    })()}
-                  </td>
-                  <td class="num"><strong>${window.formatINR(cv)}</strong></td>
-                  <td class="num" style="color:var(--green-800);font-weight:800;">${window.formatINR(rec)}</td>
-                  <td class="num">${window.formatINR(disc)}</td>
-                  <td class="num" style="color:${pend > 0 ? '#b45309' : 'var(--green-700)'};font-weight:800;">${window.formatINR(pend)}</td>
-                  <td>
-                    <select class="form-control" style="padding:4px 6px;font-size:11.5px;min-width:120px;" onchange="window.__AE.updateCustomerStage('${c.id}', this.value)">
+                    <span class="badge ${statusBadgeCls}" style="margin-bottom:4px;display:inline-flex;">${window.esc(c.portalStatus || c.stage)}</span><br>
+                    <select class="form-control" style="padding:3px 5px;font-size:11px;min-width:115px;" onchange="window.__AE.updateCustomerStage('${c.id}', this.value)">
                       ${['Installation', 'Agreement', 'Subsidy Stage'].map(st => `<option value="${st}" ${c.stage === st ? 'selected' : ''}>${st}</option>`).join('')}
                     </select>
                   </td>
                   <td style="white-space:nowrap;">
-                    <button class="btn btn-xs btn-soft-blue" onclick="window.__AE.openCustomerModal('${c.id}')">${t('edit')}</button>
-                    <button class="btn btn-xs btn-soft-danger" onclick="window.__AE.deleteCustomer('${c.id}')">×</button>
+                    <div style="display:flex;flex-direction:column;gap:4px;">
+                      <button class="btn btn-xs btn-primary" onclick="window.__AE.viewCustomerDetail('${c.id}')">👁 Excel (66)</button>
+                      <div style="display:flex;gap:4px;">
+                        <button class="btn btn-xs btn-soft-blue" style="flex:1;" onclick="window.__AE.openCustomerModal('${c.id}')">${t('edit')}</button>
+                        <button class="btn btn-xs btn-soft-danger" onclick="window.__AE.deleteCustomer('${c.id}')">×</button>
+                      </div>
+                    </div>
                   </td>
                 </tr>`;
               }).join('')}
@@ -1142,6 +1196,69 @@
           </table>
         </div>
       </div>`;
+  }
+
+  function viewCustomerDetail(id) {
+    const c = state.customers.find(x => x.id === id);
+    if (!c) return;
+    const p = c.portal || {};
+    const sections = [
+      {
+        title: '1. Application & Registration',
+        keys: ['Serial Number', 'Application Submitted Date', 'Consumer Registration Number', 'Application Number', 'Scheme (PM Surya Ghar/ Scheme 4/Scheme 5)', 'Current Status of Application', 'Connection Category Name (RWA/Domestic)', 'No. of House (RWA)']
+      },
+      {
+        title: '2. Consumer & Location Details',
+        keys: ['Consumer Name', 'Mobile No. of Consumer', 'Email of Consumer', 'Consumer Address', 'District Name', 'State Name', 'Consumer Number']
+      },
+      {
+        title: '3. Vendor Selection, Agreement & DISCOM',
+        keys: ['Vendor Selection Date By Consumer', 'Vendor Consent Date', 'Vendor Consumer Agreement Uploaded (Yes/No)', 'Vendor Consumer Agreement Uploading Date', 'Sanction Load (kWp)', 'Proposed PV Capacity (kWp)', 'Discom Name', 'Circle Name', 'Division Name', 'Sub Division Name', 'Has Existing Capacity (Y/N)', 'Existing Capacity (kWp)']
+      },
+      {
+        title: '4. Bank Loan & 1st / 2nd Tranche Disbursals',
+        keys: ['Loan Taken (Yes/No)', 'Loan Application Date', 'Loan Applied at Bank', 'Bank Branch Address', 'Loan Status : Pending/ Sanctioned/Rejected', 'Loan Sanctioned date', 'Loan rejection Date', 'Loan Disbursed Date (First Tranche)', 'Loan Disbursed Amount (First Tranche)', 'Loan First Tranche Disbursal UTR', 'Loan Disbursed Date (Second Tranche)', 'Loan Disbursed Amount (Second Tranche)', 'Loan Second Tranche Disbursal UTR']
+      },
+      {
+        title: '5. Feasibility, Plant Installation, Modules & Inverter',
+        keys: ['Feasibility Applied (kW)', 'Feasibility Approved Date', 'Feasibility Returned Date', 'Feasibility Return (Remarks)', 'Solar Plant Installation Date', 'Installed PV Module Capacity (kWp)', 'PV Module Make', 'Module Capacity (WP)', 'Module Quantity', 'PV Module Serial No', 'Inverter Capacity (kW)', 'Inverter Make', 'Inverter Quantity']
+      },
+      {
+        title: '6. Inspection, Subsidy & Comments',
+        keys: ['Inspection Status (Approved/Return)', 'Inspection Date', 'Inspection Return Date', 'Inspection Return Comment', 'Subsidy Redeem Date', 'Subsidy Amount (Rs.)', 'Subsidy Return Date', 'Subsidy Return To (Installation / Inspection)', 'Subsidy Return Comment', 'Subsidy Verified Date', 'Subsidy Disbursed Date', 'Last Comment', 'Last Comment Date']
+      }
+    ];
+    const body = `
+      <div class="excel-detail-wrap">
+        <div class="excel-detail-banner">
+          <div>
+            <strong style="font-size:15px;">#${c.sr} — ${window.esc(c.name)}</strong>
+            <div style="font-size:12px;opacity:0.9;">${window.esc(c.appNo || '')} · CA: ${window.esc(c.consumerNo || '')} · ${c.capacityKw} kWp · Subsidy: ${window.formatINR(c.subsidyAmount || 0)}</div>
+          </div>
+          <span class="badge badge-green" style="font-size:11.5px;">${window.esc(c.portalStatus || c.stage)}</span>
+        </div>
+        ${sections.map(sec => `
+          <div class="excel-sec-block">
+            <div class="excel-sec-title">${sec.title}</div>
+            <div class="excel-detail-grid">
+              ${sec.keys.map(k => {
+                const rawVal = p[k] !== undefined ? p[k] : '';
+                const isLong = String(rawVal).length > 44;
+                return `<div class="excel-kv${isLong ? ' wide' : ''}">
+                  <div class="ekv-k">${window.esc(k)}</div>
+                  <div class="ekv-v${rawVal ? '' : ' empty'}">${rawVal ? window.esc(rawVal) : '—'}</div>
+                </div>`;
+              }).join('')}
+            </div>
+          </div>`).join('')}
+      </div>`;
+    openModal(
+      `Complete PM Surya Ghar Excel Details (66 Columns) — ${c.name}`,
+      body,
+      `<button class="btn btn-outline" onclick="window.__AE.closeModal()">Close</button>
+       <button class="btn btn-primary" onclick="window.__AE.closeModal();window.__AE.openCustomerModal('${c.id}')">✏ Edit Customer</button>`,
+      'wide'
+    );
   }
 
   // ==================== HELPER: NORMALIZE QUOTATION TO 4 ROWS ====================
@@ -2112,52 +2229,114 @@
   // ==================== MODALS & CRUD HANDLERS ====================
   function openCustomerModal(id) {
     const c = id ? state.customers.find(x => x.id === id) : null;
+    const p = (c && c.portal) || {};
     openModal(
       c ? `Edit Customer — ${c.name}` : 'Register New Customer',
       `<form id="custModalForm" class="form-grid cols-2">
         <div class="form-group"><label>Full Name *</label><input class="form-control" id="cm_name" required value="${window.esc(c ? c.name : '')}"/></div>
-        <div class="form-group"><label>10-Digit Mobile *</label><input class="form-control" id="cm_phone" required placeholder="9XXXXXXXXX" value="${window.esc(c ? c.phone : '')}"/></div>
-        <div class="form-group"><label>Capacity (kWp)</label><input class="form-control" id="cm_kw" type="number" step="0.5" value="${c ? c.capacityKw : 3}"/></div>
+        <div class="form-group"><label>Mobile No.</label><input class="form-control" id="cm_phone" placeholder="9XXXXXXXXX" value="${window.esc(c ? c.phone : '')}"/></div>
+        <div class="form-group"><label>Email</label><input class="form-control" id="cm_email" value="${window.esc(c ? c.email : '')}"/></div>
+        <div class="form-group"><label>District / State</label><input class="form-control" id="cm_dist" placeholder="PRAYAGRAJ" value="${window.esc(c ? (c.district || p['District Name'] || '') : 'PRAYAGRAJ')}"/></div>
+        <div class="form-group"><label>Proposed Capacity (kWp)</label><input class="form-control" id="cm_kw" type="number" step="0.1" value="${c ? c.capacityKw : 3}"/></div>
+        <div class="form-group"><label>Sanction Load (kW)</label><input class="form-control" id="cm_load" type="number" step="0.1" value="${c ? (c.sanctionLoadKw || p['Sanction Load (kWp)'] || 1) : 1}"/></div>
         <div class="form-group"><label>System Type</label><select class="form-control" id="cm_type">${['ON-GRID', 'HYBRID', 'OFF-GRID'].map(x => `<option ${c && c.systemType === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+        <div class="form-group"><label>Subsidy Amount (₹)</label><input class="form-control" id="cm_sub" type="number" value="${c ? (c.subsidyAmount || 0) : 78000}"/></div>
         <div class="form-group"><label>PM Surya Ghar App No.</label><input class="form-control" id="cm_app" value="${window.esc(c ? c.appNo : '')}"/></div>
         <div class="form-group"><label>Electricity Consumer No.</label><input class="form-control" id="cm_cons" value="${window.esc(c ? c.consumerNo : '')}"/></div>
-        <div class="form-group"><label>Contract / Quote Value (₹)</label><input class="form-control" id="cm_quote" type="number" value="${c ? c.quoteAmount : 215000}"/></div>
-        <div class="form-group"><label>Discount Allowed (₹)</label><input class="form-control" id="cm_disc" type="number" value="${c ? c.discount : 0}"/></div>
-        <div class="form-group"><label>Stage</label><select class="form-control" id="cm_stage">${['Installation', 'Agreement', 'Subsidy Stage'].map(x => `<option ${c && c.stage === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
-        <div class="form-group"><label>Registration Date</label><input class="form-control" id="cm_date" type="date" value="${c ? c.date : new Date().toISOString().slice(0, 10)}"/></div>
-        <div class="form-group span-2"><label>Address</label><input class="form-control" id="cm_addr" value="${window.esc(c ? c.address : 'Prayagraj, UP')}"/></div>
+        <div class="form-group"><label>Contract / Quote Value (₹)</label><input class="form-control" id="cm_quote" type="number" value="${c ? (c.quoteAmount || 0) : 0}"/></div>
+        <div class="form-group"><label>Discount Allowed (₹)</label><input class="form-control" id="cm_disc" type="number" value="${c ? (c.discount || 0) : 0}"/></div>
+        <div class="form-group"><label>Portal Status</label><input class="form-control" id="cm_pstatus" value="${window.esc(c ? (c.portalStatus || c.stage) : 'Installation')}"/></div>
+        <div class="form-group"><label>Workflow Stage</label><select class="form-control" id="cm_stage">${['Installation', 'Agreement', 'Subsidy Stage'].map(x => `<option ${c && c.stage === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+        <div class="form-group"><label>Loan Bank Name</label><input class="form-control" id="cm_bank" value="${window.esc(c ? (c.bank || '') : '')}" list="custBanksList"/><datalist id="custBanksList">${(window.INDIAN_BANKS || []).map(b => `<option value="${window.esc(b.name)}"></option>`).join('')}</datalist></div>
+        <div class="form-group"><label>Loan Status</label><input class="form-control" id="cm_lstat" placeholder="Partial Disburse / Disbursed" value="${window.esc(c ? (c.loanStatus || '') : '')}"/></div>
+        <div class="form-group"><label>1st Tranche Amt (₹) / UTR</label><div style="display:flex;gap:6px;"><input class="form-control" id="cm_t1" type="number" value="${c ? (c.disb1Amount || 0) : 0}" style="width:45%;"/><input class="form-control" id="cm_t1utr" placeholder="UTR" value="${window.esc(c ? (c.disb1Utr || '') : '')}" style="width:55%;"/></div></div>
+        <div class="form-group"><label>2nd Tranche Amt (₹) / UTR</label><div style="display:flex;gap:6px;"><input class="form-control" id="cm_t2" type="number" value="${c ? (c.disb2Amount || 0) : 0}" style="width:45%;"/><input class="form-control" id="cm_t2utr" placeholder="UTR" value="${window.esc(c ? (c.disb2Utr || '') : '')}" style="width:55%;"/></div></div>
+        <div class="form-group"><label>PV Module Make</label><input class="form-control" id="cm_modmake" value="${window.esc(c ? (c.moduleMake || '') : '')}"/></div>
+        <div class="form-group"><label>Inverter Make / Cap (kW)</label><div style="display:flex;gap:6px;"><input class="form-control" id="cm_invmake" placeholder="Make" value="${window.esc(c ? (c.inverterMake || '') : '')}" style="width:65%;"/><input class="form-control" id="cm_invcap" placeholder="kW" value="${window.esc(c ? (c.inverterCapKw || '') : '')}" style="width:35%;"/></div></div>
+        <div class="form-group span-2"><label>PV Module Serial No. / DCR Codes (comma-separated)</label><input class="form-control" id="cm_modsn" value="${window.esc(c ? (c.moduleSerial || '') : '')}"/></div>
+        <div class="form-group"><label>Application Date</label><input class="form-control" id="cm_date" type="date" value="${c ? c.date : new Date().toISOString().slice(0, 10)}"/></div>
+        <div class="form-group"><label>Inspection Status</label><input class="form-control" id="cm_insp" placeholder="Approved / Return" value="${window.esc(c ? (c.inspectionStatus || '') : '')}"/></div>
+        <div class="form-group span-2"><label>Full Consumer Address</label><input class="form-control" id="cm_addr" value="${window.esc(c ? c.address : 'Prayagraj, UP')}"/></div>
       </form>`,
       `<button class="btn btn-outline" onclick="window.__AE.closeModal()">${t('cancel')}</button>
-       <button class="btn btn-primary" onclick="window.__AE.saveCustomer('${id || ''}')">💾 ${t('save')}</button>`
+       <button class="btn btn-primary" onclick="window.__AE.saveCustomer('${id || ''}')">💾 ${t('save')}</button>`,
+      'wide'
     );
   }
 
   function saveCustomer(id) {
-    const name = window.cleanClientName(document.getElementById('cm_name').value);
-    const phone = window.cleanPhoneDigits(document.getElementById('cm_phone').value);
+    const name = String(document.getElementById('cm_name').value || '').trim();
+    const phone = String(document.getElementById('cm_phone').value || '').trim();
     if (!name) return toast('Customer name is required.', 'error');
-    if (!window.isValidPhone(phone)) toast('Saved — note: mobile is not a valid 10-digit Indian number.', 'warn');
     const obj = {
-      name, phone,
+      name,
+      phone,
+      email: document.getElementById('cm_email').value.trim(),
+      district: document.getElementById('cm_dist').value.trim(),
       capacityKw: Number(document.getElementById('cm_kw').value) || 3,
+      sanctionLoadKw: Number(document.getElementById('cm_load').value) || 1,
       systemType: document.getElementById('cm_type').value,
+      subsidyAmount: Number(document.getElementById('cm_sub').value) || 0,
       appNo: document.getElementById('cm_app').value.trim(),
       consumerNo: document.getElementById('cm_cons').value.trim(),
       quoteAmount: Number(document.getElementById('cm_quote').value) || 0,
       discount: Number(document.getElementById('cm_disc').value) || 0,
+      portalStatus: document.getElementById('cm_pstatus').value.trim(),
       stage: document.getElementById('cm_stage').value,
+      bank: document.getElementById('cm_bank').value.trim(),
+      loanStatus: document.getElementById('cm_lstat').value.trim(),
+      disb1Amount: Number(document.getElementById('cm_t1').value) || 0,
+      disb1Utr: document.getElementById('cm_t1utr').value.trim(),
+      disb2Amount: Number(document.getElementById('cm_t2').value) || 0,
+      disb2Utr: document.getElementById('cm_t2utr').value.trim(),
+      moduleMake: document.getElementById('cm_modmake').value.trim(),
+      inverterMake: document.getElementById('cm_invmake').value.trim(),
+      inverterCapKw: document.getElementById('cm_invcap').value.trim(),
+      moduleSerial: document.getElementById('cm_modsn').value.trim(),
       date: document.getElementById('cm_date').value || new Date().toISOString().slice(0, 10),
+      inspectionStatus: document.getElementById('cm_insp').value.trim(),
       address: document.getElementById('cm_addr').value.trim()
+    };
+    const syncPortal = (target) => {
+      target.portal = Object.assign({}, target.portal || {}, {
+        'Consumer Name': obj.name,
+        'Mobile No. of Consumer': obj.phone,
+        'Email of Consumer': obj.email,
+        'District Name': obj.district,
+        'Proposed PV Capacity (kWp)': String(obj.capacityKw),
+        'Sanction Load (kWp)': String(obj.sanctionLoadKw),
+        'Subsidy Amount (Rs.)': String(obj.subsidyAmount),
+        'Application Number': obj.appNo,
+        'Consumer Number': obj.consumerNo,
+        'Current Status of Application': obj.portalStatus,
+        'Loan Applied at Bank': obj.bank,
+        'Loan Status : Pending/ Sanctioned/Rejected': obj.loanStatus,
+        'Loan Disbursed Amount (First Tranche)': obj.disb1Amount ? String(obj.disb1Amount) : '',
+        'Loan First Tranche Disbursal UTR': obj.disb1Utr,
+        'Loan Disbursed Amount (Second Tranche)': obj.disb2Amount ? String(obj.disb2Amount) : '',
+        'Loan Second Tranche Disbursal UTR': obj.disb2Utr,
+        'PV Module Make': obj.moduleMake,
+        'PV Module Serial No': obj.moduleSerial,
+        'Inverter Make': obj.inverterMake,
+        'Inverter Capacity (kW)': obj.inverterCapKw,
+        'Inspection Status (Approved/Return)': obj.inspectionStatus,
+        'Consumer Address': obj.address
+      });
     };
     if (id) {
       const idx = state.customers.findIndex(x => x.id === id);
-      if (idx >= 0) Object.assign(state.customers[idx], obj);
+      if (idx >= 0) {
+        Object.assign(state.customers[idx], obj);
+        syncPortal(state.customers[idx]);
+      }
     } else {
       const newId = 'CUS-' + String(Date.now()).slice(-5);
-      state.customers.push(Object.assign({ sr: state.customers.length + 1, id: newId, email: '', bank: '', disb1Amount: 0, disb1Date: '', disb2Amount: 0, disb2Date: '' }, obj));
+      const created = Object.assign({ sr: state.customers.length + 1, id: newId, disb1Date: '', disb2Date: '', installDate: '', inspectionDate: '', state: 'UTTAR PRADESH' }, obj);
+      syncPortal(created);
+      state.customers.push(created);
       state.installations.push({ id: 'INS-' + String(state.installations.length + 1).padStart(3, '0'), customerId: newId, stage: obj.stage, assignedTo: 'Anurag Pandey', targetDate: obj.date, netMeterDone: obj.stage === 'Subsidy Stage', remarks: 'Newly registered' });
     }
-    saveState(); closeModal(); render(); toast('Customer saved successfully.');
+    saveState(); closeModal(); render(); toast('Customer & Excel details saved!');
   }
 
   function openPaymentModal(defaultCustomerId, prefill) {
@@ -2440,22 +2619,66 @@
     saveState(); render();
   }
 
-  // ==================== CSV EXPORT / SMART IMPORT ====================
+  // ==================== CSV EXPORT / SMART IMPORT (FULL 66-COL PM SURYA GHAR SUPPORT) ====================
+  function parseCsvRows(text, delim) {
+    const rows = [];
+    let row = [], cell = '', inQuotes = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+        else if (ch === '"') inQuotes = false;
+        else cell += ch;
+      } else {
+        if (ch === '"') inQuotes = true;
+        else if (ch === delim) { row.push(cell.trim()); cell = ''; }
+        else if (ch === '\n' || ch === '\r') {
+          if (ch === '\r' && text[i + 1] === '\n') i++;
+          row.push(cell.trim()); cell = '';
+          if (row.some(v => v !== '')) rows.push(row);
+          row = [];
+        } else cell += ch;
+      }
+    }
+    if (cell.length || row.length) {
+      row.push(cell.trim());
+      if (row.some(v => v !== '')) rows.push(row);
+    }
+    return rows;
+  }
+
+  function parsePortalDateIso(val) {
+    const v = String(val || '').trim();
+    if (!v) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    const m = v.match(/^(\d{1,2})[-/]([A-Za-z]{3,}|\d{1,2})[-/](\d{4})$/);
+    if (!m) return '';
+    const months = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
+    const dd = m[1].padStart(2, '0');
+    const mm = /^\d+$/.test(m[2]) ? m[2].padStart(2, '0') : (months[m[2].slice(0, 3).toLowerCase()] || '01');
+    return `${m[3]}-${mm}-${dd}`;
+  }
+
   function exportCustomersCsv() {
-    const headers = ['Sr', 'Name', 'Phone', 'Capacity_kWp', 'System_Type', 'App_No', 'Consumer_No', 'Quote_Amount', 'Received', 'Discount', 'Pending', 'Stage', 'Address', 'Date'];
+    const portalCols = Array.isArray(window.PORTAL_CSV_COLUMNS) && window.PORTAL_CSV_COLUMNS.length
+      ? window.PORTAL_CSV_COLUMNS
+      : ['Serial Number', 'Application Submitted Date', 'Consumer Registration Number', 'Application Number', 'Current Status of Application', 'Consumer Name', 'Mobile No. of Consumer', 'Email of Consumer', 'Consumer Address', 'District Name', 'State Name', 'Consumer Number', 'Proposed PV Capacity (kWp)', 'Loan Applied at Bank', 'Loan Disbursed Amount (First Tranche)', 'Loan Disbursed Amount (Second Tranche)', 'Subsidy Amount (Rs.)'];
+    const headers = [...portalCols, 'Contract_Quote_Value', 'Total_Received', 'Discount', 'Pending_Amount'];
     const rows = state.customers.map(c => {
+      const p = c.portal || {};
       const cv = getCustomerQuote(c.id);
       const rec = getCustomerReceived(c.id);
       const disc = Number(c.discount || 0);
-      return [c.sr, c.name, c.phone, c.capacityKw, c.systemType, c.appNo, c.consumerNo, cv, rec, disc, Math.max(0, cv - rec - disc), c.stage, c.address, c.date]
-        .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
+      const pend = Math.max(0, cv - rec - disc);
+      const baseVals = portalCols.map(col => p[col] !== undefined ? p[col] : '');
+      return [...baseVals, cv, rec, disc, pend].map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',');
     });
-    const blob = new Blob([headers.join(',') + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\ufeff' + headers.join(',') + '\n' + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `Arya_Enterprises_Solar_Clients_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `Arya_Enterprises_PM_Surya_Ghar_Clients_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
-    toast('Master CSV exported!');
+    toast('Full 66-column PM Surya Ghar CSV exported!');
   }
 
   function handleCsvUpload(input) {
@@ -2463,37 +2686,52 @@
     if (!file) return;
     const reader = new FileReader();
     reader.onload = ev => {
-      const text = String(ev.target.result || '');
-      const lines = text.split(/\r?\n/).filter(l => l.trim());
-      if (lines.length < 2) return toast('No data rows found in file.', 'error');
-      const delim = lines[0].includes('\t') ? '\t' : ',';
-      const split = line => line.split(delim).map(x => x.trim().replace(/^"|"$/g, ''));
-      const headers = split(lines[0]).map(h => h.toLowerCase());
+      const text = String(ev.target.result || '').replace(/^\ufeff/, '');
+      const firstLine = text.split(/\r?\n/)[0] || '';
+      const delim = firstLine.includes('\t') ? '\t' : ',';
+      const parsedRows = parseCsvRows(text, delim);
+      if (parsedRows.length < 2) return toast('No data rows found in file.', 'error');
+      const rawHeaders = parsedRows[0].map(h => h.trim());
+      const headers = rawHeaders.map(h => h.toLowerCase());
+      const isPortalCsv = headers.some(h => h.includes('consumer registration number')) || headers.some(h => h.includes('current status of application'));
       const findCol = keys => headers.findIndex(h => keys.some(k => h.includes(k)));
-      const iName = findCol(['name', 'client', 'customer']);
-      const iPhone = findCol(['phone', 'mobile', 'mob', 'contact']);
-      const iKw = findCol(['kw', 'cap', 'system']);
-      const iQuote = findCol(['quote', 'cost', 'contract', 'total']);
+      const iName = findCol(['consumer name', 'name', 'client', 'customer']);
+      const iPhone = findCol(['mobile no', 'phone', 'mobile', 'mob', 'contact']);
+      const iKw = findCol(['proposed pv capacity', 'kw', 'cap', 'system']);
+      const iQuote = findCol(['quote', 'cost', 'contract']);
       const iRec = findCol(['rec', 'paid', 'advance']);
       const iDisc = findCol(['disc']);
-      const iApp = findCol(['app']);
-      const iCons = findCol(['consumer']);
-      importPreviewRows = lines.slice(1).map((line, idx) => {
-        const cols = split(line);
-        const name = window.cleanClientName(cols[iName >= 0 ? iName : 1] || `Client ${idx + 1}`);
-        const phone = window.cleanPhoneDigits(iPhone >= 0 ? cols[iPhone] : '');
-        const kw = parseFloat(iKw >= 0 ? cols[iKw] : '3') || 3;
+      const iApp = findCol(['application number', 'app']);
+      const iCons = findCol(['consumer number', 'consumer no']);
+
+      importPreviewRows = parsedRows.slice(1).map((cols, idx) => {
+        const portal = {};
+        if (isPortalCsv) {
+          rawHeaders.forEach((h, hi) => {
+            let v = (cols[hi] || '').trim();
+            if (h === 'Consumer Number' && v.startsWith("'")) v = v.slice(1).trim();
+            portal[h] = v;
+          });
+        }
+        const name = (isPortalCsv ? (portal['Consumer Name'] || '') : (cols[iName >= 0 ? iName : 1] || `Client ${idx + 1}`)).trim();
+        const phone = isPortalCsv ? (portal['Mobile No. of Consumer'] || '').trim() : window.cleanPhoneDigits(iPhone >= 0 ? cols[iPhone] : '');
+        const kw = parseFloat(String(isPortalCsv ? portal['Proposed PV Capacity (kWp)'] : (iKw >= 0 ? cols[iKw] : '3')).replace(/[^\d.]/g, '')) || 3;
+        const t1 = parseFloat(String(portal['Loan Disbursed Amount (First Tranche)'] || '0').replace(/[^\d.]/g, '')) || 0;
+        const t2 = parseFloat(String(portal['Loan Disbursed Amount (Second Tranche)'] || '0').replace(/[^\d.]/g, '')) || 0;
         return {
+          isPortalCsv,
+          portal,
+          sr: parseInt(portal['Serial Number'], 10) || (idx + 1),
           name, phone, capacityKw: kw,
           quoteAmount: parseFloat(String(iQuote >= 0 ? cols[iQuote] : '0').replace(/[^\d.]/g, '')) || 0,
-          received: parseFloat(String(iRec >= 0 ? cols[iRec] : '0').replace(/[^\d.]/g, '')) || 0,
+          received: isPortalCsv ? (t1 + t2) : (parseFloat(String(iRec >= 0 ? cols[iRec] : '0').replace(/[^\d.]/g, '')) || 0),
           discount: parseFloat(String(iDisc >= 0 ? cols[iDisc] : '0').replace(/[^\d.]/g, '')) || 0,
-          appNo: iApp >= 0 ? cols[iApp] : '',
-          consumerNo: iCons >= 0 ? cols[iCons] : ''
+          appNo: isPortalCsv ? (portal['Application Number'] || '') : (iApp >= 0 ? cols[iApp] : ''),
+          consumerNo: isPortalCsv ? (portal['Consumer Number'] || '') : (iCons >= 0 ? cols[iCons] : '')
         };
       }).filter(r => r.name);
       render();
-      toast(`Previewed ${importPreviewRows.length} cleaned rows.`);
+      toast(`Previewed ${importPreviewRows.length} rows${isPortalCsv ? ' (full 66-column PM Surya Ghar format)' : ''}.`);
     };
     reader.readAsText(file);
   }
@@ -2501,29 +2739,75 @@
   function commitCsvImport() {
     if (!importPreviewRows || !importPreviewRows.length) return;
     state.isSampleData = false;
+    state.portalSeedVersion = window.PORTAL_SEED_VERSION || '2026-12-29-48csv';
     state.customers = [];
     state.payments = [];
     state.quotations = [];
     state.installations = [];
     const today = new Date().toISOString().slice(0, 10);
+    let rcp = 1;
     importPreviewRows.forEach((r, idx) => {
-      const id = 'CUS-' + String(idx + 1).padStart(3, '0');
+      const p = r.portal || {};
+      const sr = r.sr || (idx + 1);
+      const id = 'CUS-' + String(sr).padStart(3, '0');
+      const pStatus = p['Current Status of Application'] || 'Installation';
+      const stage = /agreement/i.test(pStatus) ? 'Agreement' : (/subsidy/i.test(pStatus) ? 'Subsidy Stage' : 'Installation');
+      const subDate = parsePortalDateIso(p['Application Submitted Date']) || today;
+      const t1Amt = Math.round(parseFloat(String(p['Loan Disbursed Amount (First Tranche)'] || '0').replace(/[^\d.]/g, '')) || 0);
+      const t1Date = parsePortalDateIso(p['Loan Disbursed Date (First Tranche)']) || subDate;
+      const t1Utr = p['Loan First Tranche Disbursal UTR'] || '';
+      const t2Amt = Math.round(parseFloat(String(p['Loan Disbursed Amount (Second Tranche)'] || '0').replace(/[^\d.]/g, '')) || 0);
+      const t2Date = parsePortalDateIso(p['Loan Disbursed Date (Second Tranche)']) || subDate;
+      const t2Utr = p['Loan Second Tranche Disbursal UTR'] || '';
+      const bank = p['Loan Applied at Bank'] || '';
+      const instDate = parsePortalDateIso(p['Solar Plant Installation Date']);
+
       state.customers.push({
-        sr: idx + 1, id, name: r.name, phone: r.phone, email: '', address: 'Prayagraj, UP',
-        appNo: r.appNo, consumerNo: r.consumerNo, capacityKw: r.capacityKw, systemType: 'ON-GRID',
-        date: today, quoteAmount: r.quoteAmount, discount: r.discount,
-        disb1Amount: r.received, disb1Date: today, disb2Amount: 0, disb2Date: '', stage: 'Installation', bank: ''
+        sr, id, name: r.name, phone: r.phone,
+        email: p['Email of Consumer'] || '',
+        address: p['Consumer Address'] || 'Prayagraj, UP',
+        district: p['District Name'] || '',
+        state: p['State Name'] || 'UTTAR PRADESH',
+        appNo: r.appNo, regNo: p['Consumer Registration Number'] || r.appNo,
+        consumerNo: r.consumerNo, capacityKw: r.capacityKw,
+        sanctionLoadKw: parseFloat(p['Sanction Load (kWp)']) || 1,
+        systemType: 'ON-GRID', date: subDate,
+        quoteAmount: r.quoteAmount, discount: r.discount,
+        subsidyAmount: Math.round(parseFloat(String(p['Subsidy Amount (Rs.)'] || '0').replace(/[^\d.]/g, '')) || 0),
+        portalStatus: pStatus, stage, bank,
+        loanTaken: p['Loan Taken (Yes/No)'] || '',
+        loanStatus: p['Loan Status : Pending/ Sanctioned/Rejected'] || '',
+        disb1Amount: t1Amt || (r.isPortalCsv ? 0 : r.received), disb1Date: t1Amt ? t1Date : '', disb1Utr: t1Utr,
+        disb2Amount: t2Amt, disb2Date: t2Amt ? t2Date : '', disb2Utr: t2Utr,
+        installDate: instDate,
+        moduleMake: p['PV Module Make'] || '',
+        moduleSerial: p['PV Module Serial No'] || '',
+        inverterMake: p['Inverter Make'] || '',
+        inverterCapKw: p['Inverter Capacity (kW)'] || '',
+        inspectionStatus: p['Inspection Status (Approved/Return)'] || '',
+        inspectionDate: parsePortalDateIso(p['Inspection Date']),
+        portal: p
       });
-      state.installations.push({ id: 'INS-' + String(idx + 1).padStart(3, '0'), customerId: id, stage: 'Installation', assignedTo: 'Anurag Pandey', targetDate: today, netMeterDone: false, remarks: 'Imported from CSV' });
-      if (r.quoteAmount > 0) {
-        state.quotations.push({ id: 'QTN-' + String(state.quotations.length + 1).padStart(3, '0'), customerId: id, date: today, systemType: 'ON-GRID', capacityKw: r.capacityKw, panelWatt: 540, panelQty: Math.ceil(r.capacityKw * 1000 / 540), ratePerKw: Math.round(r.quoteAmount / r.capacityKw), includeBattery: false, gstRate: 12, discount: r.discount, taxable: Math.round(r.quoteAmount / 1.12), gstAmount: r.quoteAmount - Math.round(r.quoteAmount / 1.12), total: r.quoteAmount });
+      state.installations.push({
+        id: 'INS-' + String(sr).padStart(3, '0'),
+        customerId: id, stage,
+        assignedTo: sr % 2 === 1 ? 'Anurag Pandey' : 'Vikas Kumar',
+        targetDate: instDate || subDate,
+        netMeterDone: /approved/i.test(p['Inspection Status (Approved/Return)'] || '') || stage === 'Subsidy Stage',
+        subsidyClaimed: Boolean(p['Subsidy Redeem Date']) || stage === 'Subsidy Stage',
+        remarks: `Portal: ${pStatus}`
+      });
+      if (t1Amt > 0) {
+        state.payments.push({ id: `RCP-${String(rcp++).padStart(3, '0')}`, customerId: id, date: t1Date, amount: t1Amt, mode: bank ? 'BANK_LOAN' : 'BANK_TRANSFER', bankName: bank || 'Bank Disbursal (Update Bank)', ref: t1Utr ? `UTR-${t1Utr}` : `TR1-${r.appNo.slice(-6)}`, milestone: '1st Bank Disbursal' });
+      } else if (!r.isPortalCsv && r.received > 0) {
+        state.payments.push({ id: `RCP-${String(rcp++).padStart(3, '0')}`, customerId: id, date: today, amount: r.received, mode: 'BANK_TRANSFER', bankName: bank || 'Bank Transfer', ref: 'IMPORTED', milestone: 'Recorded Collection' });
       }
-      if (r.received > 0) {
-        state.payments.push({ id: window.nextReceiptId(state.payments), customerId: id, date: today, amount: r.received, mode: 'BANK_TRANSFER', ref: 'IMPORTED', milestone: 'Recorded Collection' });
+      if (t2Amt > 0) {
+        state.payments.push({ id: `RCP-${String(rcp++).padStart(3, '0')}`, customerId: id, date: t2Date, amount: t2Amt, mode: bank ? 'BANK_LOAN' : 'BANK_TRANSFER', bankName: bank || 'Bank Disbursal (Update Bank)', ref: t2Utr ? `UTR-${t2Utr}` : `TR2-${r.appNo.slice(-6)}`, milestone: '2nd Bank Disbursal' });
       }
     });
     importPreviewRows = null;
-    saveState(); navigate('dashboard'); toast('Master Excel imported & cleaned!');
+    saveState(); navigate('customer'); toast('Full PM Surya Ghar Excel imported cleanly!');
   }
 
   // ==================== SCANNABLE UPI QR & VENDOR TERMS HELPERS ====================
@@ -2924,7 +3208,7 @@
     toggleChartTotal() { chartShowTotal = !chartShowTotal; render(); },
     setCustomerSearch(v) { customerSearch = v; render(); },
     setCustomerFilter(v) { customerFilter = v; render(); },
-    openCustomerModal, saveCustomer,
+    openCustomerModal, saveCustomer, viewCustomerDetail,
     updateCustomerStage(id, st) {
       const c = state.customers.find(x => x.id === id);
       if (c) c.stage = st;
