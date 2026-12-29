@@ -336,26 +336,10 @@
     const b = state.business;
     const banner = document.getElementById('brandBanner');
     banner.innerHTML = `
-      <div class="brand-banner-inner">
-        <div class="brand-logo-wrap" onclick="window.__AE.navigate('dashboard')" title="${window.esc(b.name)}">
-          ${LOGO_SVG}
-          <div class="brand-wordmark">
-            <span class="arya">ARYA</span>
-            <span class="enterprises">ENTERPRISES</span>
-            <span class="tagline">${t('brandTagline')}</span>
-          </div>
-        </div>
-        <div class="brand-divider"></div>
-        <div class="brand-center-title">
-          <span class="co-name">${window.esc(b.name)}</span>
-          <span class="sys-name">${t('brandSub')}</span>
-        </div>
-        <div class="brand-contact">
-          <div class="brand-contact-item"><span class="brand-contact-icon">☎</span><span>${window.esc(b.phone)}</span></div>
-          <div class="brand-contact-item"><span class="brand-contact-icon">✉</span><span>${window.esc(b.email)}</span></div>
-          <div class="brand-contact-item"><span class="brand-contact-icon">G</span><span>${window.esc(b.gstin)}</span></div>
-          <div class="brand-contact-item"><span class="brand-contact-icon">⌖</span><span>${window.esc(b.address)}</span></div>
-        </div>
+      <div class="brand-banner-inner brand-banner-letterhead" onclick="window.__AE.navigate('dashboard')" title="${window.esc(b.name)}">
+        <div class="lh-wing lh-wing-left" aria-hidden="true"></div>
+        <img class="brand-lh-img" src="assets/letterhead_header.png" alt="${window.esc(b.name)} Official Letterhead Header" />
+        <div class="lh-wing lh-wing-right" aria-hidden="true"></div>
       </div>`;
 
     const metrics = computeMetrics();
