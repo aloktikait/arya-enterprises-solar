@@ -136,14 +136,46 @@
     target.deletedPortalKeys = target.deletedPortalKeys.filter(k => !drop.has(k));
   }
 
+  function getCustomerRegSortMeta(c) {
+    const p = (c && c.portal) || {};
+    const dateIso =
+      parsePortalDateIso(p['Application Submitted Date']) ||
+      parsePortalDateIso(c && c.date) ||
+      parsePortalDateIso(p['Vendor Selection Date By Consumer']) ||
+      '9999-99-99';
+    const regRaw = String(p['Consumer Registration Number'] || (c && c.regNo) || p['Application Number'] || (c && c.appNo) || '').trim();
+    const numMatch = regRaw.match(/(\d+)\s*$/);
+    const regNum = numMatch ? Number(numMatch[1]) : Number.MAX_SAFE_INTEGER;
+    const nameKey = String(p['Consumer Name'] || (c && c.name) || '').trim().toLowerCase();
+    return { dateIso, regNum, nameKey };
+  }
+
   function renumberCustomerSerials(target) {
-    if (!target || !Array.isArray(target.customers)) return;
+    if (!target || !Array.isArray(target.customers)) return false;
+    const beforeIds = target.customers.map(c => c && c.id).join('|');
+    let changed = false;
+    target.customers.sort((a, b) => {
+      const ma = getCustomerRegSortMeta(a);
+      const mb = getCustomerRegSortMeta(b);
+      if (ma.dateIso !== mb.dateIso) return ma.dateIso.localeCompare(mb.dateIso);
+      if (ma.regNum !== mb.regNum) return ma.regNum - mb.regNum;
+      return ma.nameKey.localeCompare(mb.nameKey);
+    });
+    const afterIds = target.customers.map(c => c && c.id).join('|');
+    if (beforeIds !== afterIds) changed = true;
     target.customers.forEach((c, idx) => {
       const nextSr = idx + 1;
-      c.sr = nextSr;
+      if (Number(c.sr) !== nextSr) {
+        c.sr = nextSr;
+        changed = true;
+      }
       if (!c.portal) c.portal = {};
-      c.portal['Serial Number'] = String(nextSr);
+      if (String(c.portal['Serial Number'] ?? '') !== String(nextSr)) {
+        c.portal['Serial Number'] = String(nextSr);
+        changed = true;
+      }
     });
+    return changed;
   }
 
   function mergePortalSeedIntoState(target) {
@@ -261,6 +293,8 @@
         });
       }
     });
+
+    if (renumberCustomerSerials(target)) changed = true;
 
     if (changed || target.portalSeedVersion !== seedVer) {
       target.portalSeedVersion = seedVer;
@@ -3345,6 +3379,7 @@
       state.customers.push(created);
       state.installations.push({ id: 'INS-' + String(state.installations.length + 1).padStart(3, '0'), customerId: newId, stage: obj.stage, assignedTo: 'Anurag Pandey', targetDate: obj.date, netMeterDone: obj.stage === 'Subsidy Stage', remarks: 'Newly registered' });
     }
+    renumberCustomerSerials(state);
     saveState(); closeModal(); render(); toast('Customer & Excel details saved!');
   }
 
@@ -3969,6 +4004,8 @@
       state.hasExactCsvSync = true;
       state.portalSeedVersion = window.PORTAL_SEED_VERSION || '2026-12-29-48csv';
     }
+
+    renumberCustomerSerials(state);
 
     const modeLabel = importMode === 'EXACT_SYNC'
       ? 'Exact Sync (File Match)'
