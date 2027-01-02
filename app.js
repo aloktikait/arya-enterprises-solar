@@ -136,6 +136,16 @@
     target.deletedPortalKeys = target.deletedPortalKeys.filter(k => !drop.has(k));
   }
 
+  function renumberCustomerSerials(target) {
+    if (!target || !Array.isArray(target.customers)) return;
+    target.customers.forEach((c, idx) => {
+      const nextSr = idx + 1;
+      c.sr = nextSr;
+      if (!c.portal) c.portal = {};
+      c.portal['Serial Number'] = String(nextSr);
+    });
+  }
+
   function mergePortalSeedIntoState(target) {
     if (!target || !Array.isArray(window.PORTAL_SEED_CUSTOMERS) || !window.PORTAL_SEED_CUSTOMERS.length) return target;
     const seedVer = window.PORTAL_SEED_VERSION || '2026-12-29-48csv';
@@ -3955,6 +3965,7 @@
         }
       }
       state.customers = exactOrderedCustomers;
+      renumberCustomerSerials(state);
       state.hasExactCsvSync = true;
       state.portalSeedVersion = window.PORTAL_SEED_VERSION || '2026-12-29-48csv';
     }
@@ -4678,6 +4689,7 @@
       if (!confirm(msg)) return;
       recordDeletedCustomerKeys(state, c);
       state.customers = state.customers.filter(x => x.id !== id);
+      renumberCustomerSerials(state);
       state.installations = (state.installations || []).filter(i => i.customerId !== id);
       if (selectedProfileCustomerId === id) {
         selectedProfileCustomerId = null;
@@ -4687,8 +4699,8 @@
       saveState();
       render();
       toast(state.lang === 'hi'
-        ? `"${c.name}" स्थायी रूप से हटा दिया गया (रिफ्रेश/सिंक पर वापस नहीं आएगा)।`
-        : `"${c.name}" permanently deleted (will not reappear on refresh/sync).`);
+        ? `"${c.name}" स्थायी रूप से हटा दिया गया — Sr. No. अपने-आप 1 से ${state.customers.length} तक अपडेट हो गए।`
+        : `"${c.name}" permanently deleted — Sr. No. auto-renumbered 1 to ${state.customers.length}.`);
     },
     toggleQuoteForm() { quoteFormOpen = !quoteFormOpen; render(); },
     autofillQuoteCustomer(id) {
