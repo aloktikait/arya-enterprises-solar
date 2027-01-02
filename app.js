@@ -4719,11 +4719,34 @@
     deleteCustomer(id) {
       const c = state.customers.find(x => x.id === id);
       if (!c) return;
-      const label = `${c.name || 'Customer'}${c.appNo ? ' (' + c.appNo + ')' : ''}`;
-      const msg = state.lang === 'hi'
-        ? `क्या आप "${label}" को स्थायी रूप से हटाना चाहते हैं?\n\nयह ग्राहक Customer List व Installations से हट जाएगा और पेज रिफ्रेश या सिंक करने पर भी वापस नहीं आएगा। (पुराने पेमेंट रसीद / इनवॉइस सुरक्षित रहेंगे।)`
-        : `Permanently delete "${label}"?\n\nThis customer will be removed from Customer List & Installations and will NOT return on refresh or sync. (Existing payment receipts/invoices stay safe.)`;
-      if (!confirm(msg)) return;
+      const isHi = state.lang === 'hi';
+      const safeName = window.esc(c.name || 'Customer');
+      const safeApp = window.esc(c.appNo || (c.portal && c.portal['Application Number']) || '');
+      const safeRegDate = window.esc((c.portal && c.portal['Application Submitted Date']) || c.date || '');
+      openModal(
+        isHi ? '🗑 ग्राहक स्थायी रूप से हटाएँ?' : '🗑 Permanently Delete Customer?',
+        `<div style="font-size:13.5px;line-height:1.55;">
+          <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:12px 14px;margin-bottom:12px;color:#991b1b;">
+            <strong style="font-size:15px;">${safeName}</strong>
+            ${safeApp ? `<div style="margin-top:3px;font-weight:700;">App No.: ${safeApp}</div>` : ''}
+            ${safeRegDate ? `<div style="font-size:12px;opacity:0.9;">Reg. Date: ${safeRegDate}</div>` : ''}
+          </div>
+          <p style="margin:0;color:var(--text);">
+            ${isHi
+              ? 'यह ग्राहक <strong>Customer List</strong> और <strong>Installations</strong> से स्थायी रूप से हट जाएगा, पेज रिफ्रेश या सिंक करने पर वापस नहीं आएगा, और बाकी सभी ग्राहकों के <strong>Sr. No. अपने-आप रजिस्ट्रेशन डेट के अनुसार 1 से क्रम में</strong> हो जाएँगे।'
+              : 'This customer will be permanently removed from <strong>Customer List</strong> and <strong>Installations</strong>, will NOT reappear on refresh or sync, and remaining <strong>Sr. No. values will auto-renumber from 1 by registration date</strong>.'}
+          </p>
+          <p style="margin:8px 0 0;font-size:12px;color:var(--text-muted);">
+            ${isHi ? 'नोट: पुराने पेमेंट रसीद / GST इनवॉइस का हिसाब सुरक्षित रहेगा।' : 'Note: Existing payment receipts / GST invoices remain safe.'}
+          </p>
+        </div>`,
+        `<button class="btn btn-outline" onclick="window.__AE.closeModal()">${isHi ? 'रद्द करें' : 'Cancel'}</button>
+         <button class="btn btn-danger" onclick="window.__AE.confirmDeleteCustomer('${window.esc(c.id)}')">🗑 ${isHi ? 'हाँ, स्थायी हटाएँ' : 'Yes, Delete Permanently'}</button>`
+      );
+    },
+    confirmDeleteCustomer(id) {
+      const c = state.customers.find(x => x.id === id);
+      if (!c) { closeModal(); return; }
       recordDeletedCustomerKeys(state, c);
       state.customers = state.customers.filter(x => x.id !== id);
       renumberCustomerSerials(state);
@@ -4733,11 +4756,12 @@
         profileEditMode = false;
         profileDraft = null;
       }
+      closeModal();
       saveState();
       render();
       toast(state.lang === 'hi'
-        ? `"${c.name}" स्थायी रूप से हटा दिया गया — Sr. No. अपने-आप 1 से ${state.customers.length} तक अपडेट हो गए।`
-        : `"${c.name}" permanently deleted — Sr. No. auto-renumbered 1 to ${state.customers.length}.`);
+        ? `"${c.name}" स्थायी रूप से हटा दिया गया — Sr. No. रजिस्ट्रेशन डेट के अनुसार 1 से ${state.customers.length} तक अपडेट हो गए।`
+        : `"${c.name}" permanently deleted — Sr. No. updated 1 to ${state.customers.length} by registration date.`);
     },
     toggleQuoteForm() { quoteFormOpen = !quoteFormOpen; render(); },
     autofillQuoteCustomer(id) {
