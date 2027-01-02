@@ -97,21 +97,51 @@
   let customerLoanFilter = 'ALL';
   let customerInspFilter = 'ALL';
   let customerSubFilter = 'ALL';
-  let importMode = 'ADD_ONLY'; // ADD_ONLY | FILL_BLANK | OVERWRITE_NON_MANUAL
+  let importMode = 'EXACT_SYNC'; // EXACT_SYNC | ADD_ONLY | FILL_BLANK | OVERWRITE_NON_MANUAL
   let importConfirmOverwrite = false;
   let importOverwriteManual = false;
   let importFailedRows = [];
   let importLastSummary = null;
+  let importFileName = '';
   let selectedReport = 'monthly_sales';
   let agreementClientId = state.customers[0]?.id || '';
   let waTemplateKey = 'quotation';
   let importPreviewRows = null;
 
+  function getCustomerPortalKeys(c) {
+    if (!c) return [];
+    const p = c.portal || {};
+    const keys = [];
+    const appNo = String(c.appNo || p['Application Number'] || '').trim().toLowerCase();
+    const regNo = String(c.regNo || p['Consumer Registration Number'] || '').trim().toLowerCase();
+    const consNo = String(c.consumerNo || p['Consumer Number'] || '').trim().replace(/^'/, '').toLowerCase();
+    if (appNo) keys.push('app:' + appNo);
+    if (regNo) keys.push('reg:' + regNo);
+    if (consNo) keys.push('ca:' + consNo);
+    return keys;
+  }
+
+  function recordDeletedCustomerKeys(target, c) {
+    if (!target || !c) return;
+    if (!Array.isArray(target.deletedPortalKeys)) target.deletedPortalKeys = [];
+    const set = new Set(target.deletedPortalKeys);
+    getCustomerPortalKeys(c).forEach(k => set.add(k));
+    target.deletedPortalKeys = Array.from(set);
+  }
+
+  function removeDeletedCustomerKeys(target, c) {
+    if (!target || !Array.isArray(target.deletedPortalKeys) || !target.deletedPortalKeys.length || !c) return;
+    const drop = new Set(getCustomerPortalKeys(c));
+    if (!drop.size) return;
+    target.deletedPortalKeys = target.deletedPortalKeys.filter(k => !drop.has(k));
+  }
+
   function mergePortalSeedIntoState(target) {
     if (!target || !Array.isArray(window.PORTAL_SEED_CUSTOMERS) || !window.PORTAL_SEED_CUSTOMERS.length) return target;
     const seedVer = window.PORTAL_SEED_VERSION || '2026-12-29-48csv';
     const hasPortalData = Array.isArray(target.customers) && target.customers.some(c => c && c.portal && Object.keys(c.portal).length >= 20);
-    const isLegacySample = target.portalSeedVersion !== seedVer && (target.isSampleData === true || (!hasPortalData && (target.customers || []).length <= 15));
+    const hasDeletedKeys = Array.isArray(target.deletedPortalKeys) && target.deletedPortalKeys.length > 0;
+    const isLegacySample = !target.hasExactCsvSync && !hasDeletedKeys && target.portalSeedVersion !== seedVer && (target.isSampleData === true || (!hasPortalData && (target.customers || []).length <= 15));
 
     if (isLegacySample) {
       // Upgrade legacy 12-client dummy sample data cleanly to real 48-row CSV data while preserving business/settings/products/staff
@@ -133,9 +163,11 @@
     }
 
     // Non-destructive merge: add missing CSV records and fill only blank fields on existing ones
+    // NEVER re-adds customers permanently deleted/archived via deleteCustomer or EXACT_SYNC
     if (!Array.isArray(target.customers)) target.customers = [];
     if (!Array.isArray(target.payments)) target.payments = [];
     if (!Array.isArray(target.installations)) target.installations = [];
+    const deletedSet = new Set(Array.isArray(target.deletedPortalKeys) ? target.deletedPortalKeys : []);
 
     let changed = false;
     const findMatch = (seedC) => {
@@ -151,6 +183,7 @@
     };
 
     window.PORTAL_SEED_CUSTOMERS.forEach(seedC => {
+      if (getCustomerPortalKeys(seedC).some(k => deletedSet.has(k))) return;
       const existing = findMatch(seedC);
       if (!existing) {
         const clone = JSON.parse(JSON.stringify(seedC));
@@ -1609,6 +1642,7 @@
             ` : `
               <button class="btn btn-sm btn-outline" style="background:rgba(255,255,255,0.14);color:#fff;border-color:rgba(255,255,255,0.35);" onclick="window.__AE.printCustomerProfile('${c.id}')">🖨 ${isHi ? 'प्रिंट' : 'Print'}</button>
               <button class="btn btn-sm btn-primary" style="background:#ffffff;color:#0b5d1e;" onclick="window.__AE.enterProfileEdit()">✎ ${isHi ? 'एडिट करें' : 'Edit'}</button>
+              <button class="btn btn-sm btn-outline" style="background:rgba(220,38,38,0.28);color:#fee2e2;border-color:rgba(252,165,165,0.65);" onclick="window.__AE.deleteCustomer('${c.id}')">🗑 ${isHi ? 'हटाएँ' : 'Delete'}</button>
             `}
           </div>
         </div>
@@ -1800,6 +1834,7 @@
                       <button class="btn btn-xs btn-primary" onclick="window.__AE.openCustomerProfile('${c.id}')">Profile</button>
                       <button class="btn btn-xs btn-soft-blue" onclick="window.__AE.openCustomerProfile('${c.id}', true)">Edit</button>
                       <button class="btn btn-xs btn-outline" onclick="window.__AE.printCustomerProfile('${c.id}')" title="Print Profile">🖨</button>
+                      <button class="btn btn-xs btn-soft-danger" onclick="window.__AE.deleteCustomer('${c.id}')" title="Delete Customer">🗑</button>
                     </div>
                   </td>
                 </tr>`;
@@ -2962,11 +2997,11 @@
           </div>
         </div>
         <div class="card">
-          <div class="card-head-green"><h3>⬆ Import CSV / TSV Sheet</h3></div>
+          <div class="card-head-green"><h3>⬆ Import Excel (.xlsx/.xls) / CSV Sheet</h3></div>
           <div class="card-body">
             <label class="btn btn-soft-blue" style="cursor:pointer;width:100%;padding:20px;border:2px dashed #93c5fd;">
-              📂 ${t('excel.uploadLabel')}
-              <input type="file" accept=".csv,.tsv,.txt" style="display:none;" onchange="window.__AE.handleCsvUpload(this)"/>
+              📂 ${state.lang === 'hi' ? 'Excel (.xlsx/.xls) या CSV फ़ाइल चुनें' : 'Upload Excel (.xlsx/.xls) or CSV File'}
+              <input type="file" accept=".csv,.tsv,.txt,.xlsx,.xls" style="display:none;" onchange="window.__AE.handleCsvUpload(this)"/>
             </label>
           </div>
         </div>
@@ -2975,54 +3010,76 @@
         <div class="alert-banner success" style="justify-content:space-between;flex-wrap:wrap;gap:8px;">
           <div>
             <strong>✓ Last Import Complete:</strong>
-            Added: <b>${importLastSummary.added}</b> · Updated: <b>${importLastSummary.updated}</b> · Duplicates Skipped: <b>${importLastSummary.skipped}</b> · Failed: <b>${importLastSummary.failed}</b>
+            Total Shown: <b>${state.customers.length}</b> · Added: <b>${importLastSummary.added}</b> · Updated: <b>${importLastSummary.updated}</b>${importLastSummary.removed ? ` · Removed (Archived): <b style="color:#b91c1c;">${importLastSummary.removed}</b>` : ''} · Duplicates Skipped: <b>${importLastSummary.skipped}</b> · Failed: <b>${importLastSummary.failed}</b>
             <span style="opacity:0.8;margin-left:6px;">(${window.esc(importLastSummary.modeLabel)})</span>
           </div>
           <button class="btn btn-xs btn-outline" onclick="window.__AE.navigate('customer')">View Customer List →</button>
         </div>` : ''}
       ${importPreviewRows ? (() => {
         const newCnt = importPreviewRows.filter(r => !r.dupMatch).length;
-        const dupCnt = importPreviewRows.filter(r => r.dupMatch).length;
+        const dupCnt = importPreviewRows.filter(r => r.dupMatch && r.dupMatch !== 'IN_FILE').length;
+        const inFileDupCnt = importPreviewRows.filter(r => r.dupMatch === 'IN_FILE').length;
+        const validUniqueCnt = importPreviewRows.length - inFileDupCnt;
         const failCnt = importFailedRows.length;
-        const needsConfirm = importMode === 'OVERWRITE_NON_MANUAL' && dupCnt > 0 && !importConfirmOverwrite;
+        const matchedIds = new Set(importPreviewRows.filter(r => r.dupMatch && r.dupMatch !== 'IN_FILE').map(r => r.dupMatch));
+        const missingCustomers = state.customers.filter(c => !matchedIds.has(c.id));
+        const missingCnt = missingCustomers.length;
+        const needsConfirm = ((importMode === 'OVERWRITE_NON_MANUAL' && dupCnt > 0) || (importMode === 'EXACT_SYNC' && (missingCnt > 0 || dupCnt > 0))) && !importConfirmOverwrite;
         return `
         <div class="card" style="border:2px solid #16a34a;">
           <div class="card-head-green">
-            <h3>🔍 Import Preview — ${importPreviewRows.length + failCnt} Total Rows (${importPreviewRows[0]?.mappedColCount || 0} Cols Mapped)</h3>
+            <h3>🔍 Import Preview${importFileName ? ` — ${window.esc(importFileName)}` : ''} (${validUniqueCnt} Customers · ${importPreviewRows[0]?.mappedColCount || 0} Cols Mapped)</h3>
             <div style="display:flex;gap:6px;">
               <button class="btn btn-sm btn-outline" style="background:#fff;color:#111;" onclick="window.__AE.cancelCsvPreview()">Cancel</button>
-              <button class="btn btn-sm btn-primary" style="background:#84e22b;color:#052e16;border:none;" ${needsConfirm ? 'disabled' : ''} onclick="window.__AE.commitCsvImport()">✓ Confirm Safe Import</button>
+              <button class="btn btn-sm btn-primary" style="background:#84e22b;color:#052e16;border:none;" ${needsConfirm ? 'disabled' : ''} onclick="window.__AE.commitCsvImport()">${importMode === 'EXACT_SYNC' ? `✓ Apply Exact List (${validUniqueCnt})` : '✓ Confirm Safe Import'}</button>
             </div>
           </div>
           <div class="card-body">
-            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-              <span class="badge badge-green" style="font-size:12px;padding:5px 10px;">New Records: ${newCnt}</span>
-              <span class="badge badge-amber" style="font-size:12px;padding:5px 10px;">Duplicates / Existing: ${dupCnt}</span>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+              <span class="badge badge-green" style="font-size:12px;padding:5px 10px;">In File (Exact Total): ${validUniqueCnt}</span>
+              <span class="badge badge-green" style="font-size:12px;padding:5px 10px;">New: ${newCnt}</span>
+              <span class="badge badge-amber" style="font-size:12px;padding:5px 10px;">Matched / Update: ${dupCnt}</span>
+              ${missingCnt > 0 ? `<span class="badge badge-red" style="font-size:12px;padding:5px 10px;">Not in File (Archived): ${missingCnt}</span>` : ''}
+              ${inFileDupCnt > 0 ? `<span class="badge badge-amber" style="font-size:12px;padding:5px 10px;">Duplicate in File: ${inFileDupCnt}</span>` : ''}
               <span class="badge ${failCnt ? 'badge-red' : 'badge-gray'}" style="font-size:12px;padding:5px 10px;">Failed / Invalid: ${failCnt}</span>
             </div>
             <div style="background:#f4fbf6;border:1px solid #cce7d4;border-radius:9px;padding:10px 12px;margin-bottom:12px;font-size:12px;">
-              <strong style="display:block;margin-bottom:6px;color:var(--green-800);">Choose Safe Import Action (Existing records are NEVER deleted!):</strong>
+              <strong style="display:block;margin-bottom:6px;color:var(--green-800);">${state.lang === 'hi' ? 'अपलोड मोड चुनें:' : 'Choose Import Mode:'}</strong>
+              <label style="display:flex;align-items:flex-start;gap:7px;margin-bottom:7px;cursor:pointer;background:#e8f8ed;border:1px solid #86efac;padding:7px 9px;border-radius:7px;">
+                <input type="radio" name="impMode" value="EXACT_SYNC" ${importMode === 'EXACT_SYNC' ? 'checked' : ''} onchange="window.__AE.setImportMode('EXACT_SYNC')" style="margin-top:2px;"/>
+                <span><strong>${state.lang === 'hi' ? 'केवल इस फ़ाइल वाले ग्राहक रखें (Exact Sync — Recommended):' : 'Exact Sync — Keep ONLY This File’s Customers (Recommended):'}</strong> ${state.lang === 'hi' ? `अपलोड की गई फ़ाइल के सभी <b>${validUniqueCnt}</b> ग्राहक पूरी 66-कॉलम डिटेल के साथ दिखेंगे (नए जुड़ेंगे, पुराने अपडेट होंगे)${missingCnt ? ` और जो <b>${missingCnt}</b> ग्राहक इस फ़ाइल में नहीं हैं (जैसे PM Surya Ghar से आर्काइव हो चुके हैं) वे लिस्ट व इंस्टॉलेशन से स्थायी रूप से हट जाएँगे।` : '।'}` : `Show exactly the <b>${validUniqueCnt}</b> customers from this file with full 66-column details${missingCnt ? `, and permanently remove the <b>${missingCnt}</b> archived customer(s) not present in this file.` : '.'}`}</span>
+              </label>
               <label style="display:flex;align-items:center;gap:7px;margin-bottom:5px;cursor:pointer;">
                 <input type="radio" name="impMode" value="ADD_ONLY" ${importMode === 'ADD_ONLY' ? 'checked' : ''} onchange="window.__AE.setImportMode('ADD_ONLY')"/>
-                <span><strong>Safe Add Only (Recommended):</strong> Add ${newCnt} new records, skip all ${dupCnt} existing/duplicate records untouched.</span>
+                <span><strong>Safe Add Only:</strong> Add ${newCnt} new records, skip all ${dupCnt} existing records untouched (removes nothing).</span>
               </label>
               <label style="display:flex;align-items:center;gap:7px;margin-bottom:5px;cursor:pointer;">
                 <input type="radio" name="impMode" value="FILL_BLANK" ${importMode === 'FILL_BLANK' ? 'checked' : ''} onchange="window.__AE.setImportMode('FILL_BLANK')"/>
-                <span><strong>Update Blank Fields Only:</strong> Add new records + fill only empty cells on matched records (never overwrites existing data).</span>
+                <span><strong>Update Blank Fields Only:</strong> Add new records + fill only empty cells on matched records (removes nothing).</span>
               </label>
               <label style="display:flex;align-items:center;gap:7px;margin-bottom:5px;cursor:pointer;">
                 <input type="radio" name="impMode" value="OVERWRITE_NON_MANUAL" ${importMode === 'OVERWRITE_NON_MANUAL' ? 'checked' : ''} onchange="window.__AE.setImportMode('OVERWRITE_NON_MANUAL')"/>
-                <span><strong>Update Matched Records (Preserve Manual Edits):</strong> Update CSV values on matched records while keeping your manually edited fields safe.</span>
+                <span><strong>Update Matched Records (Preserve Manual Edits):</strong> Update CSV values on matched records (removes nothing).</span>
               </label>
-              ${importMode === 'OVERWRITE_NON_MANUAL' && dupCnt > 0 ? `
+              ${importMode === 'EXACT_SYNC' && missingCnt > 0 ? `
+                <div style="margin-top:8px;padding:8px 10px;background:#fef2f2;border:1px solid #fecaca;border-radius:7px;color:#991b1b;font-size:11.5px;">
+                  <strong>⚠ ${state.lang === 'hi' ? `ये ${missingCnt} ग्राहक इस फ़ाइल में नहीं हैं और हटाए जाएँगे (पुराने पेमेंट रसीद/इनवॉइस सुरक्षित रहेंगे):` : `${missingCnt} customer(s) missing from this file will be removed (existing payment receipts/invoices stay safe):`}</strong>
+                  <div style="margin-top:4px;max-height:92px;overflow-y:auto;">
+                    ${missingCustomers.slice(0, 20).map(mc => `<div>• <b>${window.esc(mc.name)}</b> ${mc.appNo ? `(${window.esc(mc.appNo)})` : ''}</div>`).join('')}
+                    ${missingCnt > 20 ? `<div style="opacity:0.85;">...and ${missingCnt - 20} more</div>` : ''}
+                  </div>
+                </div>` : ''}
+              ${(importMode === 'OVERWRITE_NON_MANUAL' && dupCnt > 0) || (importMode === 'EXACT_SYNC' && (missingCnt > 0 || dupCnt > 0)) ? `
                 <div style="margin-top:8px;padding:8px 10px;background:#fffbeb;border:1px solid #fcd34d;border-radius:7px;">
                   <label style="display:flex;align-items:center;gap:7px;cursor:pointer;margin-bottom:5px;font-weight:700;color:#92400e;">
                     <input type="checkbox" ${importConfirmOverwrite ? 'checked' : ''} onchange="window.__AE.setImportConfirm('overwrite', this.checked)"/>
-                    <span>I confirm updating ${dupCnt} matched existing customer record(s) (logged to activity history).</span>
+                    <span>${importMode === 'EXACT_SYNC'
+                      ? (state.lang === 'hi' ? `मैं पुष्टि करता हूँ कि केवल इस फ़ाइल के ${validUniqueCnt} ग्राहक रखें (बाकी ${missingCnt} हटा दें)।` : `I confirm replacing the Customer List with exactly ${validUniqueCnt} customer(s) from this file${missingCnt ? ` (removing ${missingCnt})` : ''}.`)
+                      : `I confirm updating ${dupCnt} matched existing customer record(s) (logged to activity history).`}</span>
                   </label>
                   <label style="display:flex;align-items:center;gap:7px;cursor:pointer;font-size:11.5px;color:#78350f;">
                     <input type="checkbox" ${importOverwriteManual ? 'checked' : ''} onchange="window.__AE.setImportConfirm('manual', this.checked)"/>
-                    <span>Also overwrite fields that were manually edited earlier (unchecked = keep manual edits safe).</span>
+                    <span>${state.lang === 'hi' ? 'हाथ से एडिट किए गए कॉलम भी इस फ़ाइल से बदल दें (अनटिक = मैनुअल एडिट सुरक्षित रहें)' : 'Also overwrite fields that were manually edited earlier (unchecked = keep manual edits safe).'}</span>
                   </label>
                 </div>` : ''}
             </div>
@@ -3033,7 +3090,7 @@
               <thead><tr><th>Row</th><th>Status</th><th>Application No.</th><th>Consumer Name</th><th>Mobile</th><th>Consumer No.</th><th>kWp</th><th>District</th></tr></thead>
               <tbody>${importPreviewRows.slice(0, 20).map(r => `<tr>
                 <td>#${r.rowNum}</td>
-                <td>${r.dupMatch ? `<span class="badge badge-amber">Duplicate (${window.esc(r.dupReason)})</span>` : `<span class="badge badge-green">New</span>`}</td>
+                <td>${r.dupMatch === 'IN_FILE' ? `<span class="badge badge-amber">Duplicate in File</span>` : (r.dupMatch ? `<span class="badge badge-amber">Matched (${window.esc(r.dupReason)})</span>` : `<span class="badge badge-green">New</span>`)}</td>
                 <td style="font-weight:700;color:var(--green-800);">${window.esc(r.appNo || '—')}</td>
                 <td><strong>${window.esc(r.name)}</strong></td>
                 <td>${window.esc(r.phone || '—')}</td>
@@ -3639,21 +3696,22 @@
   function handleCsvUpload(input) {
     const file = input.files && input.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = ev => {
-      const text = String(ev.target.result || '').replace(/^\ufeff/, '');
-      const firstLine = text.split(/\r?\n/)[0] || '';
-      const delim = firstLine.includes('\t') ? '\t' : ',';
-      const parsedRows = parseCsvRows(text, delim);
-      if (parsedRows.length < 2) return toast('No data rows found in file.', 'error');
+    const fname = file.name || 'uploaded_file';
+    const isExcel = /\.(xlsx|xls|ods)$/i.test(fname);
 
-      const rawHeaders = parsedRows[0].map(h => h.trim());
+    const processParsedRows = (parsedRows) => {
+      const cleanedRows = (parsedRows || []).map(row =>
+        Array.isArray(row) ? row.map(cell => String(cell ?? '').trim()) : []
+      ).filter(row => row.some(cell => cell !== ''));
+      if (cleanedRows.length < 2) return toast('No data rows found in file.', 'error');
+
+      const rawHeaders = cleanedRows[0].map(h => String(h || '').trim());
       const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       const targetCols = getPortalColumns();
       const targetNormMap = {};
       targetCols.forEach(tc => { targetNormMap[norm(tc)] = tc; });
 
-      // Map each incoming CSV header cleanly to the canonical 66 portal columns
+      // Map each incoming Excel/CSV header cleanly to the canonical 66 portal columns
       const headerMap = rawHeaders.map(h => {
         if (targetCols.includes(h)) return h;
         const n = norm(h);
@@ -3665,20 +3723,21 @@
       });
       const mappedColCount = headerMap.filter(h => targetCols.includes(h)).length;
 
+      importFileName = fname;
       importFailedRows = [];
       importPreviewRows = [];
-      importMode = 'ADD_ONLY';
+      importMode = 'EXACT_SYNC';
       importConfirmOverwrite = false;
       importOverwriteManual = false;
       importLastSummary = null;
       const seenAppsInFile = new Set();
 
-      parsedRows.slice(1).forEach((cols, idx) => {
+      cleanedRows.slice(1).forEach((cols, idx) => {
         const rowNum = idx + 2;
         const portal = {};
         targetCols.forEach(tc => { portal[tc] = ''; });
         headerMap.forEach((mappedH, hi) => {
-          let v = (cols[hi] !== undefined ? cols[hi] : '').trim();
+          let v = String(cols[hi] !== undefined ? cols[hi] : '').trim();
           if (mappedH === 'Consumer Number' && v.startsWith("'")) v = v.slice(1).trim();
           if (targetCols.includes(mappedH) || v) portal[mappedH] = v;
         });
@@ -3698,7 +3757,7 @@
         if (dedupKey) seenAppsInFile.add(dedupKey);
 
         const existingDup = findDuplicateCustomer(appNo, regNo, consNo);
-        const dupMatch = inFileDup ? { customer: null, reason: 'Duplicate inside CSV' } : existingDup;
+        const dupMatch = inFileDup ? { customer: null, reason: 'Duplicate inside file' } : existingDup;
 
         const kw = parseFloat(String(portal['Proposed PV Capacity (kWp)'] || '0').replace(/[^\d.]/g, '')) || 0;
         const t1 = parseFloat(String(portal['Loan Disbursed Amount (First Tranche)'] || '0').replace(/[^\d.]/g, '')) || 0;
@@ -3724,30 +3783,71 @@
       render();
       toast(`Preview ready: ${importPreviewRows.length} valid, ${importFailedRows.length} failed (${mappedColCount} cols mapped).`);
     };
-    reader.readAsText(file);
+
+    const reader = new FileReader();
+    if (isExcel) {
+      if (typeof window.XLSX === 'undefined') {
+        input.value = '';
+        return toast('Excel reader not loaded — please refresh or upload a .csv file.', 'error');
+      }
+      reader.onload = ev => {
+        try {
+          const wb = window.XLSX.read(ev.target.result, { type: 'array', raw: false, cellDates: false });
+          const firstSheet = wb.SheetNames && wb.SheetNames[0];
+          if (!firstSheet) return toast('No sheet found inside Excel file.', 'error');
+          const ws = wb.Sheets[firstSheet];
+          const aoa = window.XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false, blankrows: false });
+          processParsedRows(aoa);
+        } catch (err) {
+          console.error('Excel parse error:', err);
+          toast('Could not read Excel file — please check file format or save as CSV.', 'error');
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    } else {
+      reader.onload = ev => {
+        const text = String(ev.target.result || '').replace(/^\ufeff/, '');
+        const firstLine = text.split(/\r?\n/)[0] || '';
+        const delim = firstLine.includes('\t') ? '\t' : ',';
+        const parsedRows = parseCsvRows(text, delim);
+        processParsedRows(parsedRows);
+      };
+      reader.readAsText(file);
+    }
     input.value = '';
   }
 
   function commitCsvImport() {
     if (!importPreviewRows || !importPreviewRows.length) return;
-    const hasDups = importPreviewRows.some(r => r.dupMatch && r.dupMatch !== 'IN_FILE');
-    if (importMode === 'OVERWRITE_NON_MANUAL' && hasDups && !importConfirmOverwrite) {
-      return toast('Please tick the confirmation checkbox before updating existing records.', 'warn');
+    const matchedIdsPreview = new Set(importPreviewRows.filter(r => r.dupMatch && r.dupMatch !== 'IN_FILE').map(r => r.dupMatch));
+    const hasDups = matchedIdsPreview.size > 0;
+    const missingCountPreview = state.customers.filter(c => !matchedIdsPreview.has(c.id)).length;
+    if ((importMode === 'OVERWRITE_NON_MANUAL' && hasDups && !importConfirmOverwrite) ||
+        (importMode === 'EXACT_SYNC' && (missingCountPreview > 0 || hasDups) && !importConfirmOverwrite)) {
+      return toast('Please tick the confirmation checkbox first.', 'warn');
     }
 
-    let added = 0, updated = 0, skipped = 0;
+    let added = 0, updated = 0, skipped = 0, removed = 0;
     const failed = importFailedRows.length;
     const today = new Date().toISOString().slice(0, 10);
     const cols = getPortalColumns();
     const editor = getActiveEditorLabel();
+    const exactOrderedCustomers = [];
+    const keptIds = new Set();
+    const existingSnapshot = state.customers.slice();
 
-    importPreviewRows.forEach(r => {
+    importPreviewRows.forEach((r, idx) => {
       if (r.dupMatch === 'IN_FILE') { skipped++; return; }
 
       if (r.dupMatch) {
-        if (importMode === 'ADD_ONLY') { skipped++; return; }
-        const existing = state.customers.find(c => c.id === r.dupMatch);
+        const existing = existingSnapshot.find(c => c.id === r.dupMatch);
         if (!existing) { skipped++; return; }
+        keptIds.add(existing.id);
+        removeDeletedCustomerKeys(state, existing);
+        if (importMode === 'ADD_ONLY') {
+          skipped++;
+          return;
+        }
         if (!existing.portal) existing.portal = {};
         const manualSet = new Set(existing.manualFields || []);
         let changedAny = false;
@@ -3763,16 +3863,21 @@
               syncCustomerFromPortal(existing, col, incoming);
               changedAny = true;
             }
-          } else if (importMode === 'OVERWRITE_NON_MANUAL') {
+          } else if (importMode === 'OVERWRITE_NON_MANUAL' || importMode === 'EXACT_SYNC') {
             if (manualSet.has(col) && !importOverwriteManual) return;
             recordAuditEntry(existing, col, current, incoming);
             syncCustomerFromPortal(existing, col, incoming);
             changedAny = true;
           }
         });
+        if (importMode === 'EXACT_SYNC') {
+          const fileSr = parseInt(r.portal && r.portal['Serial Number'], 10);
+          if (fileSr > 0) existing.sr = fileSr;
+          exactOrderedCustomers.push(existing);
+        }
         if (changedAny) {
           existing.updatedAt = new Date().toISOString();
-          existing.updatedBy = `${editor} (CSV Sync)`;
+          existing.updatedBy = `${editor} (${importMode === 'EXACT_SYNC' ? 'Exact Sync' : 'CSV Sync'})`;
           updated++;
         } else {
           skipped++;
@@ -3780,11 +3885,11 @@
         return;
       }
 
-      // Brand-new customer record (never deletes existing records!)
+      // Brand-new customer record
       const p = r.portal || {};
       const nextSr = state.customers.reduce((mx, c) => Math.max(mx, Number(c.sr) || 0), 0) + 1;
       const sr = r.sr || nextSr;
-      const id = 'CUS-' + String(nextSr).padStart(3, '0') + '-' + String(Math.floor(Math.random() * 900 + 100));
+      const id = 'CUS-' + String(nextSr).padStart(3, '0') + '-' + String(idx + 1) + String(Math.floor(Math.random() * 90 + 10));
       const pStatus = p['Current Status of Application'] || 'Pending';
       const stage = /agreement/i.test(pStatus) ? 'Agreement' : (/subsidy/i.test(pStatus) ? 'Subsidy Stage' : 'Installation');
       const subDate = parsePortalDateIso(p['Application Submitted Date']) || today;
@@ -3811,12 +3916,15 @@
         portal: Object.assign({}, p),
         manualFields: [],
         updatedAt: new Date().toISOString(),
-        updatedBy: `${editor} (CSV Import)`,
-        history: [{ at: new Date().toISOString(), user: editor, field: 'CSV Import', from: '', to: `Added from CSV (${r.appNo || r.name})` }]
+        updatedBy: `${editor} (File Import)`,
+        history: [{ at: new Date().toISOString(), user: editor, field: 'File Import', from: '', to: `Added from ${importFileName || 'Excel/CSV'} (${r.appNo || r.name})` }]
       };
+      removeDeletedCustomerKeys(state, newCust);
       state.customers.push(newCust);
+      keptIds.add(newCust.id);
+      if (importMode === 'EXACT_SYNC') exactOrderedCustomers.push(newCust);
       state.installations.push({
-        id: 'INS-' + String(nextSr).padStart(3, '0'),
+        id: 'INS-' + String(nextSr).padStart(3, '0') + '-' + String(idx + 1),
         customerId: id, stage,
         assignedTo: nextSr % 2 === 1 ? 'Anurag Pandey' : 'Vikas Kumar',
         targetDate: parsePortalDateIso(p['Solar Plant Installation Date']) || subDate,
@@ -3833,16 +3941,39 @@
       added++;
     });
 
-    const modeLabel = importMode === 'ADD_ONLY' ? 'Safe Add Only' : (importMode === 'FILL_BLANK' ? 'Fill Blank Fields Only' : 'Update Matched Records');
-    importLastSummary = { added, updated, skipped, failed, modeLabel };
+    if (importMode === 'EXACT_SYNC') {
+      const removedCustomers = existingSnapshot.filter(c => !keptIds.has(c.id));
+      removedCustomers.forEach(mc => recordDeletedCustomerKeys(state, mc));
+      removed = removedCustomers.length;
+      const removedIds = new Set(removedCustomers.map(mc => mc.id));
+      if (removedIds.size > 0) {
+        state.installations = (state.installations || []).filter(i => !removedIds.has(i.customerId));
+        if (selectedProfileCustomerId && removedIds.has(selectedProfileCustomerId)) {
+          selectedProfileCustomerId = null;
+          profileEditMode = false;
+          profileDraft = null;
+        }
+      }
+      state.customers = exactOrderedCustomers;
+      state.hasExactCsvSync = true;
+      state.portalSeedVersion = window.PORTAL_SEED_VERSION || '2026-12-29-48csv';
+    }
+
+    const modeLabel = importMode === 'EXACT_SYNC'
+      ? 'Exact Sync (File Match)'
+      : (importMode === 'ADD_ONLY' ? 'Safe Add Only' : (importMode === 'FILL_BLANK' ? 'Fill Blank Fields Only' : 'Update Matched Records'));
+    importLastSummary = { added, updated, removed, skipped, failed, modeLabel };
     importPreviewRows = null;
     importFailedRows = [];
+    importFileName = '';
     importConfirmOverwrite = false;
     importOverwriteManual = false;
     state.isSampleData = false;
     saveState();
     render();
-    toast(`Import complete — Added: ${added}, Updated: ${updated}, Skipped: ${skipped}, Failed: ${failed}`);
+    toast(removed
+      ? `Exact Sync complete — Total: ${state.customers.length} (Added: ${added}, Updated: ${updated}, Removed: ${removed})`
+      : `Import complete — Total: ${state.customers.length} (Added: ${added}, Updated: ${updated}, Skipped: ${skipped}, Failed: ${failed})`);
   }
 
   // ==================== SCANNABLE UPI QR & VENDOR TERMS HELPERS ====================
@@ -4441,6 +4572,7 @@
     cancelCsvPreview() {
       importPreviewRows = null;
       importFailedRows = [];
+      importFileName = '';
       importConfirmOverwrite = false;
       importOverwriteManual = false;
       render();
@@ -4537,9 +4669,26 @@
       saveState(); render(); toast('Stage updated across Dashboard & Installations!');
     },
     deleteCustomer(id) {
-      if (!confirm('Delete this customer record?')) return;
+      const c = state.customers.find(x => x.id === id);
+      if (!c) return;
+      const label = `${c.name || 'Customer'}${c.appNo ? ' (' + c.appNo + ')' : ''}`;
+      const msg = state.lang === 'hi'
+        ? `क्या आप "${label}" को स्थायी रूप से हटाना चाहते हैं?\n\nयह ग्राहक Customer List व Installations से हट जाएगा और पेज रिफ्रेश या सिंक करने पर भी वापस नहीं आएगा। (पुराने पेमेंट रसीद / इनवॉइस सुरक्षित रहेंगे।)`
+        : `Permanently delete "${label}"?\n\nThis customer will be removed from Customer List & Installations and will NOT return on refresh or sync. (Existing payment receipts/invoices stay safe.)`;
+      if (!confirm(msg)) return;
+      recordDeletedCustomerKeys(state, c);
       state.customers = state.customers.filter(x => x.id !== id);
-      saveState(); render(); toast('Customer removed.');
+      state.installations = (state.installations || []).filter(i => i.customerId !== id);
+      if (selectedProfileCustomerId === id) {
+        selectedProfileCustomerId = null;
+        profileEditMode = false;
+        profileDraft = null;
+      }
+      saveState();
+      render();
+      toast(state.lang === 'hi'
+        ? `"${c.name}" स्थायी रूप से हटा दिया गया (रिफ्रेश/सिंक पर वापस नहीं आएगा)।`
+        : `"${c.name}" permanently deleted (will not reappear on refresh/sync).`);
     },
     toggleQuoteForm() { quoteFormOpen = !quoteFormOpen; render(); },
     autofillQuoteCustomer(id) {
@@ -4869,16 +5018,18 @@
     syncEmbeddedCsvNow() {
       const beforeCount = state.customers.length;
       const beforePays = state.payments.length;
-      state.portalSeedVersion = ''; // force non-destructive merge pass while keeping existing real records
+      const deletedCount = Array.isArray(state.deletedPortalKeys) ? new Set(state.deletedPortalKeys.filter(k => k.startsWith('app:'))).size : 0;
+      state.portalSeedVersion = ''; // force non-destructive merge pass while keeping existing real records & deletedPortalKeys
       state.isSampleData = false;
       state = mergePortalSeedIntoState(state);
       saveState();
       render();
       const addedC = Math.max(0, state.customers.length - beforeCount);
       const addedP = Math.max(0, state.payments.length - beforePays);
+      const delNote = deletedCount ? ` (${deletedCount} deleted/archived kept removed)` : '';
       toast(addedC || addedP
-        ? `Synced CSV safely! Added ${addedC} consumer(s) & ${addedP} bank disbursal(s) (manual edits kept safe).`
-        : `All ${state.customers.length} CSV consumers & all 66 columns are already filled & up to date!`);
+        ? `Synced CSV safely! Added ${addedC} consumer(s) & ${addedP} bank disbursal(s)${delNote}.`
+        : `All ${state.customers.length} active CSV consumers & 66 columns are up to date${delNote}!`);
     },
     onCloudStatusChange() { updateCloudPillsInPlace(); },
     onCloudError(msg) { toast('Cloud sync warning: ' + msg, 'warn'); },
